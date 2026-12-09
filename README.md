@@ -16,6 +16,9 @@ Todo o front-end é **HTML, CSS e JavaScript puros** (sem frameworks de interfac
   - *Cartões Corporativos*: gastos por bandeira, natureza e departamento, árvore de decomposição, lançamentos paginados e exportação CSV.
   - *Fluxo de Caixa*: entradas, saídas, resultado operacional, setores e histórico, com gráficos interativos e tooltips.
   - *Máquinas de Cartões*: receita por máquina, localidade e estado.
+- **Cadastro de lançamentos dos cartões** (incluir, alterar, excluir e restaurar) direto no portal, com histórico, IDs sequenciais, trava contra gravação simultânea e lista de editores (`Cartoes_Lancamentos.gs`).
+- **Abertura rápida**: os dados e o cubo do painel de máquinas ficam guardados no navegador (IndexedDB); a conferência de versão roda em segundo plano e avisa quando há dados novos no Drive.
+- **Máquinas de Cartões**: mapa por estado com zoom e análise de movimento por período do dia.
 - **Conferências compartilhadas** gravadas em uma planilha Google (somente o estado da marcação, sem registrar quem marcou).
 - **Sincronizador Python**: converte os Excel em JSON (só o que mudou) e gera a pasta pronta para subir ao Drive.
 - **Simulador local** para testar os dashboards sem publicar no Apps Script.
@@ -31,11 +34,12 @@ Excel (rede)  --exportar_para_drive.py-->  JSON no Google Drive  --Apps Script--
 portal-dashboards-financeiros/
 ├── apps_script/           código publicado em script.google.com
 │   ├── Code.gs            rotas (?p=), API de dados e de conferências
-│   ├── Acessos.gs         quem entra e em quais dashboards
+│   ├── Acessos.gs         quem entra e em quais dashboards (e quem edita os cartões)
+│   ├── Cartoes_Lancamentos.gs  cadastro (CRUD) dos lançamentos dos cartões
 │   ├── shell_portal.html  layout compartilhado (CSS/JS puros)
 │   ├── portal_dados.html  leitura dos JSON do Drive (google.script.run)
 │   ├── portal_logo.html   logo de exemplo (placeholder)
-│   ├── home.html, login.html, negado.html
+│   ├── home.html, login.html, negado.html, voltar_inicio.html
 │   └── dash_*.html        os 4 dashboards (+ partes)
 ├── sincronizador/         roda no seu computador
 │   ├── exportar_para_drive.py
