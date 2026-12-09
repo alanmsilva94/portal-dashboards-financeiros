@@ -1082,19 +1082,37 @@ function renderFiltros(){
      guardados são apenas exibidos, nunca sobrescritos — do contrário o mês e a
      semana escolhidos se perderiam a cada abertura do painel. */
   const temDados = S.recs.length > 0;
-  const sel = (el, itens, valor, rotulo0) => {
+  /* Ano, mês e semana não têm opção "Todos": sempre há um período escolhido.
+     Se o valor guardado não existir nos dados (ex.: "todos" de versões antigas),
+     vale o período atual; se ele também não tiver dados, o mais recente. */
+  const hoje = new Date();
+  const escolhe = (itens, valor, atual, recente) => {
+    if (itens.some(v => String(v) === String(valor))) return String(valor);
+    if (atual != null && itens.includes(atual)) return String(atual);
+    return String(recente);
+  };
+  if (temDados){
+    const anos = o.anos;                                         // decrescente
+    f.ano = escolhe(anos, f.ano, hoje.getFullYear(), anos[0]);
+    const noAno = S.recs.filter(r => r.ano === +f.ano);
+    const meses = [...new Set(noAno.map(r => r.mes))].sort((a,b) => a - b);
+    f.mes = escolhe(meses, f.mes, +f.ano === hoje.getFullYear() ? hoje.getMonth() : null, meses[meses.length - 1]);
+    const noMes = noAno.filter(r => r.mes === +f.mes);
+    const semanas = [...new Set(noMes.map(r => r.semana))].sort((a,b) => a - b);
+    const ehMesAtual = +f.ano === hoje.getFullYear() && +f.mes === hoje.getMonth();
+    f.semana = escolhe(semanas, f.semana, ehMesAtual ? semanaDoMes(hoje) : null, semanas[semanas.length - 1]);
+    o.meses = meses; o.semanas = semanas;
+  }
+  const sel = (el, itens, valor) => {
     const existe = itens.some(i => String(i.v) === String(valor));
-    el.innerHTML = `<option value="${rotulo0.v}">${rotulo0.t}</option>` +
-      itens.map(i => `<option value="${i.v}">${esc(i.t)}</option>`).join("") +
-      (!existe && !temDados && String(valor) !== String(rotulo0.v)
-        ? `<option value="${esc(valor)}">…</option>` : "");
-    el.value = existe || !temDados ? valor : rotulo0.v;
+    el.innerHTML = itens.map(i => `<option value="${i.v}">${esc(i.t)}</option>`).join("") +
+      (!existe && !temDados ? `<option value="${esc(valor)}">…</option>` : "");
+    el.value = valor;
     return el.value;
   };
-  const ano = sel($("#f-ano"), o.anos.map(a => ({v:a,t:a})), f.ano, {v:"todos",t:"Todos"});
-  const mes = sel($("#f-mes"), o.meses.map(m => ({v:m,t:MESES[m]})), f.mes, {v:"todos",t:"Todos"});
-  const sem = sel($("#f-semana"), o.semanas.map(s => ({v:s,t:SEMANA_NOME[s-1] || "Semana " + s})), f.semana, {v:"todas",t:"Todas"});
-  if (temDados){ f.ano = ano; f.mes = mes; f.semana = sem; }
+  sel($("#f-ano"), o.anos.map(a => ({v:a,t:a})), f.ano);
+  sel($("#f-mes"), o.meses.map(m => ({v:m,t:MESES[m]})), f.mes);
+  sel($("#f-semana"), o.semanas.map(s => ({v:s,t:SEMANA_NOME[s-1] || "Semana " + s})), f.semana);
   menuMulti($("#dep-menu"), $("#dep-count"), o.deps, f.deps);
   menuMulti($("#banco-menu"), $("#banco-count"), o.bancos, f.bancos);
   menuMulti($("#nat-menu"), $("#nat-count"), o.naturezas, f.naturezas);
@@ -1121,15 +1139,15 @@ function menuMulti(menu, contador, itens, conjunto){
 function filtrosAtivos(){
   const f = S.filtros;
   return !!(f.deps.size || f.naturezas.size || f.bancos.size || f.busca ||
-            f.mes !== "todos" || f.semana !== "todas" || f.freq !== "todos" || f.st !== "todos");
+            f.freq !== "todos" || f.st !== "todos");
 }
 function limpaFiltros(){
   const f = S.filtros;
-  f.mes = "todos"; f.semana = "todas"; f.busca = ""; f.freq = "todos"; f.st = "todos";
+  f.busca = ""; f.freq = "todos"; f.st = "todos";   // ano, mês e semana ficam como estão
   f.deps.clear(); f.naturezas.clear(); f.bancos.clear();
   $("#f-busca").value = "";
   renderFiltros(); render(); salvaFiltros();
-  toast("Filtros limpos. Ano mantido em " + (f.ano === "todos" ? "todos" : f.ano) + ".");
+  toast("Filtros limpos. Período mantido: " + rotuloPeriodo() + ".");
 }
 
 /* ---------------- Renderização ---------------- */
@@ -1639,7 +1657,7 @@ const fechaMenus = () => $$(".an-menu").forEach(m => m.classList.remove("open"))
 function liga(){
   $("#f-ano").addEventListener("change", e => { S.filtros.ano = e.target.value; renderFiltros(); render(); salvaFiltros(); });
   $("#f-mes").addEventListener("change", e => { S.filtros.mes = e.target.value; renderFiltros(); render(); salvaFiltros(); });
-  $("#f-semana").addEventListener("change", e => { S.filtros.semana = e.target.value; render(); salvaFiltros(); });
+  $("#f-semana").addEventListener("change", e => { S.filtros.semana = e.target.value; renderFiltros(); render(); salvaFiltros(); });
   $("#f-busca").addEventListener("input", e => { S.filtros.busca = e.target.value; render(); });
   $("#f-grupo").addEventListener("change", e => {
     S.filtros.grupo = e.target.value; S.abertos.clear();

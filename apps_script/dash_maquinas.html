@@ -7,6 +7,7 @@
 <?!= include('shell_portal') ?>
 <?!= include('portal_dados') ?>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/plotly.js/4.0.0/plotly.min.js"></script>
+<script src="https://www.gstatic.com/charts/loader.js"></script>
 <?!= include('dash_maquinas_css') ?>
 </head>
 <body class="sem-dados">
@@ -226,8 +227,19 @@
 
     <div class="g">
       <article class="portal-panel c12">
-        <div class="cab"><div><div class="t">Receita por estado</div><div class="s">Receita aprovada; transações, PDVs e ticket médio no tooltip</div></div></div>
-        <div class="chart-corpo"><div class="chart-canvas is-alta" id="gEstados"></div></div>
+        <div class="cab">
+          <div><div class="t">Receita por estado</div><div class="s">Receita aprovada; % do total e transações no tooltip; use + e − para dar zoom</div></div>
+          <div class="mapa-legenda" id="gEstadosLegenda" aria-label="Legenda do mapa"></div>
+        </div>
+        <div class="chart-corpo mapa-corpo">
+          <div class="mapa-zoom" role="group" aria-label="Zoom do mapa">
+            <button type="button" data-zoom="in" title="Aproximar" aria-label="Aproximar">+</button>
+            <button type="button" data-zoom="out" title="Afastar" aria-label="Afastar" disabled>−</button>
+            <button type="button" data-zoom="reset" title="Ver o Brasil inteiro" aria-label="Ver o Brasil inteiro" disabled>⟲</button>
+          </div>
+          <div class="chart-canvas is-alta" id="gEstados"></div>
+        </div>
+        <p class="muted mapa-nao-mapeados" id="gEstadosNaoMapeados" hidden></p>
       </article>
 
       <article class="portal-panel c12">
@@ -273,6 +285,64 @@
     </div>
   </div></section>
 
+  <!-- ====================================================== Movimento por Período -->
+  <section data-pagina="periodo"><div class="portal-page">
+    <div class="portal-pagehead">
+      <div>
+        <h1>Movimento por Período</h1>
+        <p>Receita e transações por período do dia (Manhã, Tarde, Noite), a partir da hora de cada transação.</p>
+      </div>
+      <span class="portal-chip ok" id="periodoLider">—</span>
+    </div>
+
+    <div class="portal-callout warn" id="periodoSemHora" hidden>
+      <div class="row gap-3 top">
+        <div class="ic"><span class="material-symbols-outlined">warning</span></div>
+        <div><div class="tt">Base sem a coluna Hora</div>
+          <p>Os arquivos carregados do Drive não trazem a hora das transações. Envie os JSON novos (pix, cartoes, maquinas e igrejas) para ver esta análise.</p></div>
+      </div>
+    </div>
+
+    <div id="periodoConteudo">
+      <div class="g gap-4" id="periodoKpis"></div>
+      <p class="muted" id="periodoNota"></p>
+
+      <div class="g">
+        <article class="portal-panel c6">
+          <div class="cab"><div><div class="t">Receita por período</div><div class="s">Participação de cada período na receita aprovada</div></div></div>
+          <div class="chart-corpo">
+            <div class="chart-canvas" id="gPeriodoReceita"></div>
+            <div class="chart-legenda" id="lgPeriodoReceita"></div>
+          </div>
+        </article>
+        <article class="portal-panel c6">
+          <div class="cab"><div><div class="t">Transações por período</div><div class="s">Quantidade; participação, aprovadas e ticket médio no tooltip</div></div></div>
+          <div class="chart-corpo"><div class="chart-canvas" id="gPeriodoQtd"></div></div>
+        </article>
+        <article class="portal-panel c12">
+          <div class="cab"><div><div class="t">Receita por hora do dia</div><div class="s">Cada barra é uma hora cheia, na cor do seu período</div></div></div>
+          <div class="chart-corpo"><div class="chart-canvas" id="gPeriodoHora"></div></div>
+        </article>
+        <article class="portal-panel c6">
+          <div class="cab"><div><div class="t">Período ao longo dos meses</div><div class="s">Receita aprovada por período, empilhada</div></div></div>
+          <div class="chart-corpo"><div class="chart-canvas" id="gPeriodoMes"></div></div>
+        </article>
+        <article class="portal-panel c6">
+          <div class="cab"><div><div class="t">Período por canal</div><div class="s">Como cada canal (Pix, Cartão) distribui a receita entre os períodos, em %</div></div></div>
+          <div class="chart-corpo"><div class="chart-canvas" id="gPeriodoCanal"></div></div>
+        </article>
+        <article class="portal-panel c6">
+          <div class="cab"><div><div class="t">Máquinas com mais receita, por período</div><div class="s">Top 10 PDVs do filtro, com a igreja</div></div></div>
+          <div class="chart-corpo"><div class="chart-canvas is-alta" id="gPeriodoMaquinas"></div></div>
+        </article>
+        <article class="portal-panel c6">
+          <div class="cab"><div><div class="t">Período por região</div><div class="s">Distribuição da receita de cada região entre os períodos, em %</div></div></div>
+          <div class="chart-corpo"><div class="chart-canvas is-alta" id="gPeriodoRegiao"></div></div>
+        </article>
+      </div>
+    </div>
+  </div></section>
+
 </div>
 
 <!-- sobreposição enquanto "Atualizar dados" roda -->
@@ -294,7 +364,8 @@
     paginas: [
       { id: 'receita',    rotulo: 'Análise de Receita',  icone: 'pie_chart' },
       { id: 'localidade', rotulo: 'PDV por Localidade',  icone: 'location_on' },
-      { id: 'estado',     rotulo: 'Consulta por Estado', icone: 'map' }
+      { id: 'estado',     rotulo: 'Consulta por Estado', icone: 'map' },
+      { id: 'periodo',    rotulo: 'Movimento por Período', icone: 'schedule' }
     ],
     onNavegar: function (id) {
       try { if (window.App && App.instancia) App.instancia.filtro.irPara(id); } catch (e) { /* ainda sem dados */ }

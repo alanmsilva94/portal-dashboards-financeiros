@@ -1,5 +1,5 @@
 <!-- ======================================================================
-  SHELL do portal v2 — HTML, CSS e JavaScript PUROS (sem Tailwind e sem frameworks).
+  SHELL PORTAL v2 — HTML, CSS e JavaScript PUROS (sem Tailwind e sem frameworks).
   Layout da base Stitch aprovada: menu lateral azul-marinho, barra superior, faixa de filtros fixa,
   abas de página, cartões, KPIs, tabelas. Tema claro/escuro por variáveis CSS.
 
@@ -15,9 +15,12 @@
         dashboards: (lista injetada pelo servidor), inicial:'visao', onNavegar:id=>{},
         paginas:[{id:'visao', rotulo:'Visão Geral', icone:'query_stats'}, ...],      // vira a barra de abas
         busca:{placeholder:'Buscar...', aoDigitar:txt=>{}},                             // opcional
-        exportar:[{rotulo:'Exportar CSV', icone:'table_chart', fn:()=>{}}],             // opcional
+        exportar:[{rotulo:'Exportar CSV', icone:'table_chart', fn:()=>{}}],             // opcional: "Desta tela" no Exportar
+        exportarNota:'texto',                                                            // opcional: aviso sobre o conteúdo das planilhas
         atualizar:()=>Promise,                                                           // botão "Atualizar dados"
         selo:'Mensagem curta ao lado das abas' });                                       // opcional
+  Exportar (menu lateral): lista as planilhas da base do dashboard (PORTAL.planilhas) -> escolhe planilha/ano,
+       formato CSV ou XLSX -> baixa. Os itens de cfg.exportar aparecem em "Desta tela".
   API: PORTAL_SHELL.setStatus({fonte, dados, erro}) · .setSelo(texto) · .irPara(id) · .ativa() · .toast(texto) · .cor(nome) · .escuro()
        .filtros  -> elemento da faixa de filtros fixa sob a barra superior (a página o preenche)
   Evento ao trocar de tema:  document.addEventListener('portal:tema', e => redesenhar(e.detail.escuro))
@@ -35,7 +38,7 @@
 <?!= include('portal_logo') ?>
 <style>
 :root{
-  --background:#F8F9FF; --surface:#F8F9FF; --lowest:#FFFFFF; --low:#EFF4FF; --container:#E6EEFF; --high:#DDE9FF; --highest:#D3E3FF;
+  --background:#F1F4F9; --surface:#F1F4F9; --lowest:#FFFFFF; --low:#EFF4FF; --container:#E6EEFF; --high:#DDE9FF; --highest:#D3E3FF;
   --on-surface:#0B1C30; --on-variant:#434654; --outline:#737685; --outline-variant:#C3C6D6;
   --primary:#003594; --primary-container:#004AC6; --on-primary:#FFFFFF; --secondary:#0051D5; --secondary-container:#316BF3;
   --fixed:#DBE1FF; --on-fixed:#00174B; --inverse:#213146; --on-inverse:#EBF1FF;
@@ -44,17 +47,19 @@
   --graf-1:#0051D5; --graf-2:#003594; --graf-3:#316BF3; --graf-4:#60A5FA; --graf-5:#93C5FD; --graf-6:#0EA5E9; --graf-7:#6366F1; --graf-8:#94A3B8;
   --graf-pos:#059669; --graf-neg:#E11D48; --graf-grade:#E2E8F0; --graf-texto:#64748B;
   --graf-tt-bg:rgba(11,28,48,.94); --graf-tt-titulo:#FFFFFF; --graf-tt-texto:#DBE4F5;
+  --graf-cat-1:#0051D5; --graf-cat-2:#C77C02; --graf-cat-3:#006E62; --graf-cat-4:#CF4F8D; --graf-cat-5:#4FA3E8; --graf-cat-6:#A63F0A; --graf-cat-outros:#9AA5B5; --borda-cartao:#E2E7EF; --kpi-destaque:#213146; --kpi-destaque-borda:transparent;
 }
 html.dark{
-  --background:#0B1220; --surface:#0B1220; --lowest:#111A2E; --low:#18233A; --container:#1B2744; --high:#22304F; --highest:#2A3A5A;
+  --background:#070C17; --surface:#070C17; --lowest:#111A2E; --low:#18233A; --container:#1B2744; --high:#22304F; --highest:#2A3A5A;
   --on-surface:#E5EDF9; --on-variant:#9FB1D1; --outline:#7A8AA5; --outline-variant:#2A3A5A;
   --primary:#7AA2FF; --primary-container:#2563EB; --on-primary:#0B1220; --secondary:#7AA2FF; --secondary-container:#316BF3;
   --fixed:#1E2F5C; --on-fixed:#DBE1FF; --inverse:#090F1C; --on-inverse:#E5EDF9;
   --ok:#34D399; --ok-bg:#064E3B; --warn:#FBBF24; --warn-bg:#3A2A06; --bad:#FB7185; --bad-bg:#4C0519; --info:#7AA2FF; --info-bg:#1E2F5C;
   --sombra:0 1px 3px rgba(0,0,0,.4);
   --graf-1:#4F7DF0; --graf-2:#7AA2FF; --graf-3:#316BF3; --graf-4:#93C5FD; --graf-5:#BFDBFE; --graf-6:#38BDF8; --graf-7:#A5B4FC; --graf-8:#94A3B8;
-  --graf-pos:#34D399; --graf-neg:#FB7185; --graf-grade:#22304D; --graf-texto:#9FB0C8;
+  --graf-pos:#2DD4BF; --graf-neg:#FB7185; --graf-grade:#22304D; --graf-texto:#9FB0C8;
   --graf-tt-bg:rgba(2,6,18,.96); --graf-tt-titulo:#FFFFFF; --graf-tt-texto:#C9D4F5;
+  --graf-cat-1:#5B8CFF; --graf-cat-2:#F2B33D; --graf-cat-3:#2AA894; --graf-cat-4:#F9A8CC; --graf-cat-5:#9CD3FF; --graf-cat-6:#E8774A; --graf-cat-outros:#6B778C; --borda-cartao:#2E3D5C; --kpi-destaque:#1A3270; --kpi-destaque-borda:rgba(122,162,255,.35);
 }
 *{box-sizing:border-box}
 html,body{margin:0;padding:0}
@@ -105,6 +110,42 @@ h1,h2,h3,p{margin:0}
 #menu .status button:hover{background:rgba(255,255,255,.2)} #menu .status button:disabled{opacity:.6;cursor:default}
 #menu .status .material-symbols-outlined{font-size:16px}
 #menu .fechar{display:none;margin-left:auto;color:rgba(255,255,255,.7)}
+#menu .exportar{display:flex;align-items:center;justify-content:center;gap:8px;width:100%;margin-top:12px;padding:10px 12px;border-radius:8px;font-size:12px;font-weight:600;color:#fff;background:rgba(255,255,255,.12);border:1px solid rgba(255,255,255,.18);transition:background .15s}
+#menu .exportar:hover{background:rgba(255,255,255,.2)} #menu .exportar .material-symbols-outlined{font-size:18px}
+#menu .rodape{display:flex;flex-direction:column}
+.portal-exp{border:0;padding:0;border-radius:16px;background:var(--lowest);color:var(--on-surface);box-shadow:0 24px 64px rgba(0,0,0,.35);width:min(640px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
+.portal-exp::backdrop{background:rgba(11,18,32,.55)}
+.portal-exp>div{display:flex;flex-direction:column;max-height:calc(100vh - 32px)}
+.portal-exp .h{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--outline-variant)}
+.portal-exp .h h2{font-size:16px;font-weight:700;margin:0} .portal-exp .h p{font-size:12px;color:var(--on-variant);margin-top:2px}
+.portal-exp .x{width:32px;height:32px;border-radius:8px;display:flex;align-items:center;justify-content:center;color:var(--on-variant);flex:none} .portal-exp .x:hover{background:var(--high)}
+.portal-exp .b{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:18px}
+.portal-exp .f{display:flex;align-items:center;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--outline-variant)}
+.portal-exp .passo>b{display:flex;align-items:center;gap:8px;font-size:12px;font-weight:700;color:var(--on-variant);margin-bottom:8px}
+.portal-exp .passo>b i{font-style:normal;width:20px;height:20px;border-radius:50%;display:inline-flex;align-items:center;justify-content:center;font-size:11px;background:var(--secondary);color:var(--on-primary)}
+.portal-exp .ops{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:8px}
+.portal-exp .op{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;border:1px solid var(--outline-variant);background:var(--lowest);text-align:left;transition:border-color .15s,background .15s}
+.portal-exp .op:hover{border-color:var(--secondary)}
+.portal-exp .op[aria-checked="true"]{border-color:var(--secondary);background:color-mix(in srgb,var(--secondary) 10%,var(--lowest));box-shadow:inset 0 0 0 1px var(--secondary)}
+.portal-exp .op .material-symbols-outlined{font-size:22px;color:var(--primary);flex:none}
+.portal-exp .op span.t{display:block;font-size:13px;font-weight:600} .portal-exp .op small{display:block;font-size:11px;color:var(--on-variant)}
+.portal-exp .anos{display:flex;flex-wrap:wrap;gap:6px}
+.portal-exp .anos .op{padding:6px 12px;font-size:13px;font-weight:600}
+.portal-exp select{height:36px;padding:0 10px;border-radius:8px;border:1px solid var(--outline-variant);background:var(--lowest);color:var(--on-surface);font-size:13px}
+.portal-exp .resumo{display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border-radius:12px;background:var(--low);font-size:13px}
+.portal-exp .resumo .material-symbols-outlined{font-size:26px;color:var(--primary)} .portal-exp .resumo b.arq{font-size:15px;word-break:break-all}
+.portal-exp .resumo .s{color:var(--on-variant);font-size:12px;margin-top:2px}
+.portal-exp .nota{font-size:12px;padding:10px 12px;border-radius:10px;background:var(--warn-bg);color:var(--on-surface)}
+.portal-exp .tela{border-top:1px dashed var(--outline-variant);padding-top:14px}
+.portal-exp .tela>b{display:block;font-size:12px;font-weight:700;color:var(--on-variant);margin-bottom:8px}
+.portal-exp .tela .lista{display:flex;flex-wrap:wrap;gap:8px}
+.portal-exp .tela button{display:inline-flex;align-items:center;gap:6px;height:32px;padding:0 12px;border-radius:8px;font-size:12px;font-weight:600;background:var(--low)}
+.portal-exp .tela button:hover{background:var(--high)} .portal-exp .tela .material-symbols-outlined{font-size:16px;color:var(--primary)}
+.portal-exp .baixar{display:inline-flex;align-items:center;gap:6px;height:38px;padding:0 16px;border-radius:8px;font-size:13px;font-weight:600;background:var(--secondary);color:var(--on-primary);max-width:100%}
+.portal-exp .baixar span.t{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.portal-exp .baixar:disabled{opacity:.5;cursor:default} .portal-exp .cancelar{height:38px;padding:0 14px;border-radius:8px;font-size:13px;font-weight:600;background:var(--low)}
+.portal-exp .carreg{font-size:13px;color:var(--on-variant);display:flex;align-items:center;gap:8px}
+.portal-exp button:focus-visible,.portal-exp select:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
 #fundo-menu{position:fixed;inset:0;background:rgba(0,0,0,.4);z-index:40;display:none}
 
 /* ---------- corpo, barra superior, filtros ---------- */
@@ -127,11 +168,6 @@ h1,h2,h3,p{margin:0}
 .btn-icone,.btn-topo{height:36px;display:flex;align-items:center;justify-content:center;gap:6px;border-radius:8px;border:1px solid var(--outline-variant);background:var(--lowest);color:var(--on-surface);transition:background .15s}
 .btn-icone{width:36px} .btn-topo{padding:0 12px;font-size:13px;font-weight:600}
 .btn-icone:hover,.btn-topo:hover{background:var(--low)}
-.menu-exp{position:relative}
-#menu-exp{display:none;position:absolute;right:0;top:calc(100% + 4px);width:200px;padding:4px 0;border-radius:8px;background:var(--lowest);border:1px solid var(--outline-variant);box-shadow:0 8px 24px rgba(0,0,0,.18);z-index:60}
-#menu-exp.aberto{display:block}
-#menu-exp button{display:flex;align-items:center;gap:8px;width:100%;padding:8px 12px;font-size:12px;text-align:left}
-#menu-exp button:hover{background:var(--low)} #menu-exp .material-symbols-outlined{font-size:18px;color:var(--primary)}
 .usuario{display:flex;align-items:center;gap:10px;padding-left:12px;border-left:1px solid color-mix(in srgb,var(--outline-variant) 60%,transparent)}
 .usuario .chip{display:flex;align-items:center;gap:8px;padding:4px 10px;border-radius:999px;font-size:12px;background:var(--low);border:1px solid color-mix(in srgb,var(--outline-variant) 40%,transparent)}
 .usuario .chip i{width:8px;height:8px;border-radius:50%;background:var(--ok)}
@@ -152,20 +188,20 @@ h1,h2,h3,p{margin:0}
 .portal-tab:hover{background:var(--high);color:var(--on-surface)}
 .portal-tab[aria-selected="true"]{background:var(--primary);color:var(--on-primary);box-shadow:0 1px 3px rgba(0,0,0,.2)}
 .portal-tab .material-symbols-outlined{font-size:18px}
-.portal-card,.portal-panel{background:var(--lowest);border-radius:12px;box-shadow:var(--sombra)}
+.portal-card,.portal-panel{background:var(--lowest);border-radius:12px;box-shadow:var(--sombra);border:1px solid var(--borda-cartao)}
 .portal-panel{padding:24px;display:flex;flex-direction:column;gap:20px;min-width:0}
 .portal-panel .t{font-size:18px;line-height:24px;font-weight:600} .portal-panel .s{font-size:12px;line-height:16px;color:var(--on-variant);margin-top:2px}
 .portal-panel .cab{display:flex;align-items:flex-start;justify-content:space-between;flex-wrap:wrap;gap:8px}
-.portal-kpi{background:var(--lowest);border-radius:12px;padding:20px;box-shadow:var(--sombra);display:flex;flex-direction:column;justify-content:space-between;gap:12px;position:relative;overflow:hidden;min-width:0}
+.portal-kpi{background:var(--lowest);border-radius:12px;padding:20px;box-shadow:var(--sombra);border:1px solid var(--borda-cartao);display:flex;flex-direction:column;justify-content:space-between;gap:12px;position:relative;overflow:hidden;min-width:0}
 .portal-kpi .topo-k{display:flex;align-items:center;justify-content:space-between;gap:8px}
 .portal-kpi .rotulo{font-size:11px;line-height:14px;font-weight:600;letter-spacing:.04em;text-transform:uppercase;color:var(--on-variant)}
 .portal-kpi .valor{font-size:28px;line-height:36px;font-weight:700;letter-spacing:-.01em;font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
 .portal-kpi .sub{font-size:12px;line-height:16px;color:var(--on-variant)}
-.portal-kpi.hero{background:var(--inverse);color:#fff}
+.portal-kpi.hero{background:var(--kpi-destaque);color:#fff}
 .portal-kpi.hero .rotulo,.portal-kpi.hero .sub{color:rgba(219,225,255,.8)} .portal-kpi.hero .valor{color:#fff}
 .portal-kpi svg.spark{width:100%;height:44px;display:block}
 /* destaque e animação dos cards de KPI (todos os dashboards) */
-.portal-kpi{border:1px solid color-mix(in srgb,var(--outline-variant) 55%,transparent);cursor:default;transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s,border-color .28s}
+.portal-kpi{border:1px solid var(--borda-cartao);cursor:default;transition:transform .28s cubic-bezier(.2,.8,.2,1),box-shadow .28s,border-color .28s}
 .portal-kpi::before{content:"";position:absolute;left:0;top:0;right:0;height:3px;background:linear-gradient(90deg,var(--primary),var(--secondary));transform:scaleX(.28);transform-origin:left;transition:transform .45s cubic-bezier(.2,.8,.2,1);pointer-events:none}
 .portal-kpi::after{content:"";position:absolute;right:-36px;top:-36px;width:120px;height:120px;border-radius:50%;background:color-mix(in srgb,var(--secondary) 9%,transparent);transform:scale(.7);opacity:.8;transition:transform .5s cubic-bezier(.2,.8,.2,1),opacity .4s;pointer-events:none}
 .portal-kpi>*{position:relative;z-index:1}
@@ -179,7 +215,7 @@ h1,h2,h3,p{margin:0}
 .portal-kpi:hover .topo-k .material-symbols-outlined,.portal-kpi:hover .ic-k{transform:scale(1.18) rotate(-6deg)}
 .portal-kpi:hover svg.spark{transform:scaleY(1.12);filter:drop-shadow(0 2px 4px rgba(0,81,213,.25))}
 .portal-kpi:active{transform:translateY(-1px) scale(.99)}
-.portal-kpi.hero{border-color:transparent}
+.portal-kpi.hero{border-color:var(--kpi-destaque-borda)}
 .portal-kpi.hero::before{background:linear-gradient(90deg,#93C5FD,#ffffff)}
 .portal-kpi.hero::after{background:rgba(255,255,255,.08)}
 .portal-kpi.hero:hover{box-shadow:0 16px 34px rgba(0,30,90,.38),0 0 0 1px rgba(147,197,253,.5)}
@@ -240,6 +276,19 @@ html.dark .portal-kpi:hover{box-shadow:0 14px 30px rgba(0,0,0,.5),0 0 0 1px rgba
 @media (max-width:640px){#topo .crumb a,#topo .crumb .sep{display:none} .caixa-busca{display:none} .portal-pagehead h1{font-size:24px;line-height:32px}
   #filtros{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch} #filtros>*{flex:none}}
 @media print{#menu,#topo,#filtros-faixa,#fundo-menu,.portal-tabs{display:none!important} #portal-corpo{margin-left:0} #conteudo{padding:0} body{background:#fff}}
+/* ---------- refinamentos de UX ---------- */
+button:focus-visible,select:focus-visible,a:focus-visible,[role=button]:focus-visible,[tabindex]:focus-visible,summary:focus-visible{outline:2px solid var(--secondary);outline-offset:2px}
+.portal-chip,.portal-legenda,.portal-seg>button,#filtros .rot,.portal-table th{font-size:12px}
+@media (max-width:640px){
+  .caixa-busca{display:flex!important}
+  .caixa-busca input{width:112px;padding-right:12px}
+  .caixa-busca kbd{display:none}
+  #filtros{flex-wrap:wrap;overflow:visible;padding-bottom:0}
+  #filtros:has(.rot) .rot{cursor:pointer;padding:6px 10px;border-radius:8px;background:var(--low);margin:0}
+  #filtros:has(.rot) .rot::after{content:'\25BE';margin-left:4px;font-size:12px}
+  #filtros-faixa.aberto #filtros:has(.rot) .rot::after{content:'\25B4'}
+  #filtros-faixa:not(.aberto) #filtros:has(.rot)>*:not(.rot){display:none}
+}
 </style>
 <script>
   try { if (localStorage.getItem('portal_tema') === 'escuro') document.documentElement.classList.add('dark'); } catch (e) {}
@@ -276,7 +325,7 @@ window.PORTAL_SHELL = (function () {
       <div class="topo">
         <div class="marca">
           <div class="selo"><div class="logo-portal" role="img" aria-label="Logo"></div></div>
-          <div class="grow"><b>Dashboards Financeiros</b><small>Portal Financeiro</small></div>
+          <div class="grow"><b>Portal Financeiro</b><small>Portal Financeiro</small></div>
           <button id="btn-fecha-menu" type="button" class="fechar" aria-label="Fechar menu"><span class="material-symbols-outlined">close</span></button>
         </div>
         <a class="inicio" href="${link('home')}" target="_top"><span class="material-symbols-outlined" style="font-size:18px">home</span><span>Início · outros dashboards</span></a>
@@ -286,10 +335,13 @@ window.PORTAL_SHELL = (function () {
             <span class="material-symbols-outlined">${ICONES[d.chave] || 'dashboard'}</span><span>${esc(d.titulo)}</span></a>`).join('')}
         </nav>
       </div>
+      <div class="rodape">
+      ${cfg.chave && (window.PORTAL || (cfg.exportar || []).length) ? `<button id="btn-exportar" type="button" class="exportar" aria-haspopup="dialog"><span class="material-symbols-outlined">download</span><span>Exportar</span></button>` : ''}
       <div class="status">
         <div class="l1"><span id="st-ponto" class="ponto"></span><span>Status da Sincronização</span></div>
         <div class="l2"><span id="st-fonte">Aguardando dados…</span><span id="st-dados">&nbsp;</span></div>
         <button id="btn-atualizar" type="button"><span id="ic-atualizar" class="material-symbols-outlined">sync</span><span>Atualizar dados</span></button>
+      </div>
       </div>
     </aside>
     <div id="fundo-menu"></div>
@@ -306,8 +358,6 @@ window.PORTAL_SHELL = (function () {
             ${cfg.busca ? `<div class="caixa-busca"><span class="material-symbols-outlined">search</span>
               <input id="busca" type="search" placeholder="${esc(cfg.busca.placeholder || 'Buscar…')}" aria-label="Buscar"><kbd>/</kbd></div>` : ''}
             <button id="btn-tema" type="button" class="btn-icone" aria-label="Alternar modo escuro"><span id="ic-tema" class="material-symbols-outlined" style="font-size:18px">dark_mode</span></button>
-            ${(cfg.exportar || []).length ? `<div class="menu-exp"><button id="btn-exp" type="button" class="btn-topo"><span class="material-symbols-outlined" style="font-size:18px">file_download</span><span class="txt">Exportar</span><span class="material-symbols-outlined" style="font-size:16px">arrow_drop_down</span></button>
-              <div id="menu-exp">${cfg.exportar.map((e, i) => `<button type="button" data-exp="${i}"><span class="material-symbols-outlined">${esc(e.icone || 'download')}</span>${esc(e.rotulo)}</button>`).join('')}</div></div>` : ''}
             <div class="usuario"><div class="chip"><i></i><span>${esc(EMAIL)}</span></div><div class="avatar"><span class="material-symbols-outlined">person</span></div></div>
           </div>
         </header>
@@ -378,17 +428,15 @@ window.PORTAL_SHELL = (function () {
     bt.addEventListener('click', async () => {
       if (!cfg.atualizar) return;
       const ic = document.getElementById('ic-atualizar'); ic.classList.add('portal-gira'); bt.disabled = true;
+      const outros = (window.PORTAL && PORTAL.atualizarOutros) ? PORTAL.atualizarOutros((cfg.dashboards || []).map(d => d.chave).filter(k => k !== cfg.chave)) : null; // renova também os outros dashboards, em paralelo
       try { await cfg.atualizar(); } catch (e) { toast('Não foi possível atualizar: ' + (e && e.message || e)); }
+      if (outros) { const r = await outros; if (r.falhas.length) toast('Não foi possível atualizar: ' + r.falhas.join(', ')); else if (r.total) toast('Todos os dashboards foram atualizados.'); }
       ic.classList.remove('portal-gira'); bt.disabled = false;
     });
     const busca = document.getElementById('busca');
     if (busca && cfg.busca && cfg.busca.aoDigitar) busca.addEventListener('input', e => cfg.busca.aoDigitar(e.target.value));
-    const be = document.getElementById('btn-exp'), me = document.getElementById('menu-exp');
-    if (be) {
-      be.addEventListener('click', ev => { ev.stopPropagation(); me.classList.toggle('aberto'); });
-      document.addEventListener('click', () => me.classList.remove('aberto'));
-      me.querySelectorAll('[data-exp]').forEach(b => b.addEventListener('click', () => { me.classList.remove('aberto'); cfg.exportar[+b.dataset.exp].fn(); }));
-    }
+    const be = document.getElementById('btn-exportar');
+    if (be) be.addEventListener('click', () => { abreMenu(false); abrirExportar(); });
     let ultimo = 0;     // atalhos: "/" foca a busca; "g" e depois "h" volta ao portal
     window.addEventListener('keydown', e => {
       const t = (document.activeElement && document.activeElement.tagName || '').toLowerCase();
@@ -402,14 +450,96 @@ window.PORTAL_SHELL = (function () {
     irPara(inicial, true);
   }
 
+
+  /* ---------------- Exportar: planilha da base -> formato -> baixar ---------------- */
+  const fmtN = n => (+n || 0).toLocaleString('pt-BR');
+  async function abrirExportar() {
+    let d = document.getElementById('portal-exp');
+    if (!d) { d = document.createElement('dialog'); d.id = 'portal-exp'; d.className = 'portal-exp'; d.setAttribute('aria-labelledby', 'portal-exp-t'); document.body.appendChild(d); }
+    const extras = cfg.exportar || [];
+    const st = { grupos: [], g: null, item: null, fmt: 'xlsx', aba: '', dados: null, lendo: false, erro: '' };
+    const temPORTAL = !!(window.PORTAL && window.PORTAL.planilhas);
+    const desenha = () => {
+      const g = st.grupos.find(x => x.id === st.g), it = st.item;
+      const nomeArq = it ? it.nome + (st.fmt === 'csv' && st.dados && st.dados.nomesAbas.length > 1 ? '_' + (st.aba || st.dados.nomesAbas[0]) : '') + '.' + st.fmt : '';
+      const nAbas = st.dados ? st.dados.nomesAbas.length : 0;
+      const nLinhas = st.dados ? (st.fmt === 'csv' ? Math.max(0, (st.dados.abas[st.aba || st.dados.nomesAbas[0]] || []).length - 1) : st.dados.linhas) : 0;
+      d.innerHTML = `<div>
+        <div class="h"><div><h2 id="portal-exp-t">Exportar planilhas</h2><p>${esc(cfg.titulo || '')} · planilhas guardadas na base de dados do Drive</p></div>
+          <button type="button" class="x" data-fechar aria-label="Fechar"><span class="material-symbols-outlined">close</span></button></div>
+        <div class="b">
+          ${!temPORTAL ? '' : st.erro ? `<div class="nota">${esc(st.erro)}</div>` : !st.grupos.length ? `<div class="carreg"><span class="material-symbols-outlined portal-gira">sync</span>Carregando a lista de planilhas…</div>` : `
+          <div class="passo"><b><i>1</i>Planilha</b>
+            <div class="ops" role="radiogroup" aria-label="Planilha">${st.grupos.map(x => `<button type="button" class="op" role="radio" data-g="${esc(x.id)}" aria-checked="${x.id === st.g}">
+              <span class="material-symbols-outlined">table_view</span><span><span class="t">${esc(x.rotulo)}</span><small>${x.itens.length > 1 ? x.itens.length + ' planilhas · ' + esc(x.itens[x.itens.length - 1].rotulo) + '–' + esc(x.itens[0].rotulo) : fmtN(x.itens[0].linhas) + ' linhas'}</small></span></button>`).join('')}</div></div>
+          ${g && g.itens.length > 1 ? `<div class="passo"><b><i>2</i>${g.itens.every(i => /^\d{4}$/.test(i.rotulo)) ? 'Ano' : 'Arquivo'}</b>
+            <div class="anos" role="radiogroup" aria-label="Ano">${g.itens.map(i => `<button type="button" class="op" role="radio" data-i="${esc(i.id)}" aria-checked="${it && it.id === i.id}">${esc(i.rotulo)}</button>`).join('')}</div></div>` : ''}
+          <div class="passo"><b><i>${g && g.itens.length > 1 ? 3 : 2}</i>Formato</b>
+            <div class="ops" role="radiogroup" aria-label="Formato">
+              <button type="button" class="op" role="radio" data-f="xlsx" aria-checked="${st.fmt === 'xlsx'}"><span class="material-symbols-outlined">grid_on</span><span><span class="t">XLSX (Excel)</span><small>Todas as abas, datas e números formatados</small></span></button>
+              <button type="button" class="op" role="radio" data-f="csv" aria-checked="${st.fmt === 'csv'}"><span class="material-symbols-outlined">description</span><span><span class="t">CSV</span><small>Uma aba · separado por ";" · decimal com vírgula</small></span></button>
+            </div>
+            ${st.fmt === 'csv' && nAbas > 1 ? `<div style="margin-top:8px"><label style="font-size:12px;font-weight:600">Aba: <select id="exp-aba">${st.dados.nomesAbas.map(a => `<option${a === st.aba ? ' selected' : ''}>${esc(a)}</option>`).join('')}</select></label></div>` : ''}
+          </div>
+          ${it ? `<div class="resumo" aria-live="polite"><span class="material-symbols-outlined">${st.fmt === 'csv' ? 'description' : 'grid_on'}</span><div>
+              <div>Arquivo: <b class="arq">${esc(nomeArq)}</b></div>
+              <div class="s">${esc(cfg.titulo || '')} › ${esc(it.grupo)}${g && g.itens.length > 1 ? ' › ' + esc(it.rotulo) : ''} · ${st.lendo ? 'lendo a base…' : st.dados ? fmtN(nLinhas) + ' linhas' + (st.fmt === 'xlsx' && nAbas > 1 ? ' em ' + nAbas + ' abas' : '') : ''} · ${st.fmt.toUpperCase()}</div></div></div>` : ''}
+          ${cfg.exportarNota && it ? `<div class="nota">${esc(cfg.exportarNota)}</div>` : ''}`}
+          ${extras.length ? `<div class="tela"><b>Desta tela (recorte atual dos filtros)</b><div class="lista">${extras.map((e, i) => `<button type="button" data-x="${i}"><span class="material-symbols-outlined">${esc(e.icone || 'download')}</span>${esc(e.rotulo)}</button>`).join('')}</div></div>` : ''}
+        </div>
+        <div class="f"><button type="button" class="cancelar" data-fechar>Cancelar</button>
+          ${temPORTAL ? `<button type="button" class="baixar" id="exp-baixar" ${it && st.dados && !st.lendo ? '' : 'disabled'}><span class="material-symbols-outlined">download</span><span class="t">${it ? 'Baixar ' + esc(nomeArq) : 'Escolha a planilha'}</span></button>` : ''}</div></div>`;
+      d.querySelectorAll('[data-fechar]').forEach(b => b.onclick = () => d.close());
+      d.querySelectorAll('[data-g]').forEach(b => b.onclick = () => { st.g = b.dataset.g; const gg = st.grupos.find(x => x.id === st.g); escolhe(gg.itens[0]); });   // já marca o mais recente (ex.: 2026); o ano pode ser trocado
+      d.querySelectorAll('[data-i]').forEach(b => b.onclick = () => escolhe(st.grupos.find(x => x.id === st.g).itens.find(i => i.id === b.dataset.i)));
+      d.querySelectorAll('[data-f]').forEach(b => b.onclick = () => { st.fmt = b.dataset.f; desenha(); });
+      d.querySelectorAll('[data-x]').forEach(b => b.onclick = () => { d.close(); extras[+b.dataset.x].fn(); });
+      const sa = d.querySelector('#exp-aba'); if (sa) sa.onchange = () => { st.aba = sa.value; desenha(); };
+      const bb = d.querySelector('#exp-baixar');
+      if (bb) bb.onclick = () => {
+        try { const n = window.PORTAL.baixarPlanilha(st.item, st.dados, st.fmt, st.aba); toast('Download iniciado: ' + n); d.close(); }
+        catch (e) { toast('Não foi possível gerar o arquivo: ' + (e && e.message || e)); }
+      };
+    };
+    const escolhe = async item => {
+      st.item = item; st.dados = null; st.aba = ''; desenha();
+      if (!item) return;
+      st.lendo = true; desenha();
+      try { const r = await window.PORTAL.lerPlanilha(cfg.chave, item); if (st.item === item) { st.dados = r; st.aba = r.nomesAbas[0] || ''; } }
+      catch (e) { st.erro = 'Não foi possível ler a planilha: ' + (e && e.message || e); }
+      st.lendo = false; desenha();
+    };
+    desenha(); if (!d.open) d.showModal();
+    if (temPORTAL) {
+      try {
+        const r = await window.PORTAL.planilhas(cfg.chave); st.grupos = r.grupos;
+        if (!st.grupos.length) st.erro = 'Nenhuma planilha encontrada na base deste dashboard.';
+        if (st.grupos.length === 1) { st.g = st.grupos[0].id; if (st.grupos[0].itens.length === 1) return escolhe(st.grupos[0].itens[0]); }
+      } catch (e) { st.erro = 'Não foi possível listar as planilhas: ' + (e && e.message || e); }
+      desenha();
+    }
+  }
+
   function setSelo(t) { const e = document.getElementById('portal-selo'); if (e) e.textContent = t; }
 
   return {
-    init, irPara, setStatus, setSelo, toast, link,
+    init, irPara, setStatus, setSelo, toast, link, exportar: () => abrirExportar(),
     ativa: () => atual,
     get filtros() { document.getElementById('filtros-faixa').classList.add('visivel'); return document.getElementById('filtros'); },
     cor: n => getComputedStyle(document.documentElement).getPropertyValue('--' + n).trim(),
     escuro: () => document.documentElement.classList.contains('dark')
   };
+})();
+</script>
+<script>
+/* Celular: o rótulo "Filtros" abre e fecha a faixa de filtros; o toast vira região ao vivo (leitores de tela). */
+(function () {
+  document.addEventListener('click', function (e) {
+    var r = e.target.closest && e.target.closest('#filtros .rot');
+    var f = document.getElementById('filtros-faixa');
+    if (r && f) f.classList.toggle('aberto');
+  });
+  function toast() { var t = document.getElementById('portal-toast'); if (t) { t.setAttribute('role', 'status'); t.setAttribute('aria-live', 'polite'); } }
+  document.addEventListener('DOMContentLoaded', function () { toast(); setTimeout(toast, 1500); });
 })();
 </script>

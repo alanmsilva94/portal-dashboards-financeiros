@@ -1,5 +1,6 @@
 <!-- Biblioteca de dados compartilhada. Uso nos dashboards: diretiva include com o nome portal_dados, no head.
-     Substitui os seletores de pasta/arquivo: os dados vêm do Drive via Apps Script.
+     Substitui os seletores de pasta/arquivo: os dados vêm da base de dados do Drive via Apps Script.
+     Leitura rápida: 1 chamada ao servidor (api_ler_tudo) e cache no navegador (IndexedDB) por 'geradoEm'.
 
      PORTAL.carregar(CHAVE, { cellDates:true, filtro:(a)=>true, onProgress:(feitos,total,arq)=>{} })
         -> Promise<{ geradoEm, itens:[{ nome, relPath, mtime, workbook }] }>
@@ -94,34 +95,188 @@ window.PORTAL = (function () {
     }).catch(function () {});
   }
 
-  /* Leitura rápida: 1 chamada ao servidor (api_ler_tudo) + cache do navegador. */
+  /* Leitura rápida: 1 chamada ao servidor (api_ler_tudo) + cache do navegador.
+     Abertura instantânea: na 1ª leitura de cada dashboard nesta página, se o navegador já tem os dados
+     guardados, a tela abre com eles na hora e o servidor é consultado em segundo plano. Se houver versão
+     nova no Drive, ela é guardada e aparece o aviso "Atualizar" (recarregar a página abre já com a nova).
+     As leituras seguintes (botão Atualizar, gravação em Lançamentos, conferência periódica) vão sempre
+     ao servidor, como antes. opcoes.fresco = true força a ida ao servidor também na 1ª leitura. */
+  var jaCarregou = {};
+  /* Cada item traz 'abas' (as linhas como vieram do Drive: { nomeDaAba: [[cabeçalho], [linha]...] })
+     e 'workbook' (SheetJS), que só é montado se alguém usar: montar a planilha custa caro em bases
+     grandes (Maquinas: ~3 s num notebook comum) e quem lê as linhas direto (PORTAL.objetos) não precisa dela. */
+  function novoItem(a, abas, cellDates) {
+    var item = { nome: a.relPath.split('/').pop(), relPath: a.relPath, mtime: a.mtime, abas: abas, cellDates: cellDates };
+    var wb = null;
+    Object.defineProperty(item, 'workbook', { enumerable: true, configurable: true,
+      get: function () { if (!wb) wb = montarWorkbook(abas, cellDates); return wb; } });
+    return item;
+  }
+
+  /* Linhas [[cabeçalho], [linha]...] -> [{coluna: valor}], igual a XLSX.utils.sheet_to_json(aba, {defval:null, raw:true}) */
+  function objetos(aoa, cellDates) {
+    cellDates = cellDates !== false;
+    if (!aoa || !aoa.length) return [];
+    var larg = 0, i, j;
+    for (i = 0; i < aoa.length; i++) if (aoa[i] && aoa[i].length > larg) larg = aoa[i].length;
+    var cab = aoa[0] || [], chaves = [], cont = {};
+    for (j = 0; j < larg; j++) {
+      var h = cab[j], vv = (h === null || h === undefined) ? '__EMPTY' : String(valor(h));
+      var cc = vv, n = cont[vv] || 0;
+      if (!n) cont[vv] = 1;
+      else { do { cc = vv + '_' + (n++); } while (cont[cc]); cont[vv] = n; cont[cc] = 1; }
+      chaves.push(cc);
+    }
+    var out = [];
+    for (i = 1; i < aoa.length; i++) {
+      var l = aoa[i] || [], o = {}, vazia = true;
+      for (j = 0; j < larg; j++) {
+        var v = valor(l[j]);
+        if (v === undefined) v = null;
+        if (v !== null) vazia = false;
+        o[chaves[j]] = v;
+      }
+      if (!vazia) out.push(o);
+    }
+    return out;
+    function valor(c) {
+      if (typeof c === 'string' && c.indexOf(MARCA_DATA) === 0) {
+        var d = new Date(c.slice(MARCA_DATA.length));
+        return cellDates ? d : (d.getTime() - Date.UTC(1899, 11, 30)) / 86400000 - d.getTimezoneOffset() / 1440;
+      }
+      return c;
+    }
+  }
+
+
+  /* Linhas [[cabeçalho], [linha]...] -> igual a XLSX.utils.sheet_to_json(aba, {header:1, raw:true, blankrows:false}):
+     células vazias (null) viram buracos no array e linhas sem nenhuma célula são puladas. */
+  function linhas(aoa, cellDates) {
+    cellDates = cellDates !== false;
+    if (!aoa || !aoa.length) return [];
+    var c0 = Infinity, i, j;
+    for (i = 0; i < aoa.length && c0 > 0; i++) {
+      var l0 = aoa[i] || [];
+      for (j = 0; j < l0.length && j < c0; j++) if (l0[j] !== undefined) { c0 = j; break; }
+    }
+    if (c0 === Infinity) return [];
+    var out = [];
+    for (i = 0; i < aoa.length; i++) {
+      var l = aoa[i], r = null;
+      if (!l) continue;
+      for (j = c0; j < l.length; j++) {
+        var c = l[j];
+        if (c === null || c === undefined) continue;
+        if (typeof c === 'string' && c.indexOf(MARCA_DATA) === 0) {
+          var d = new Date(c.slice(MARCA_DATA.length));
+          c = cellDates ? d : (d.getTime() - Date.UTC(1899, 11, 30)) / 86400000 - d.getTimezoneOffset() / 1440;
+        }
+        if (!r) r = [];
+        r[j - c0] = c;
+      }
+      if (r) out.push(r);
+    }
+    return out;
+  }
+
+  /* Guarda no navegador (IndexedDB) um resultado já calculado de um dashboard, por usuário. */
+  function guardar(chave, nome, valor) { return cacheGravar(EMAIL + '|' + chave + '|' + nome, valor); }
+  function lerGuardado(chave, nome) { return cacheLer(EMAIL + '|' + chave + '|' + nome); }
+  /* 'geradoEm' dos dados deste dashboard guardados no navegador (ou null). Um resultado guardado só vale
+     se foi calculado sobre essa mesma versão. */
+  function versaoGuardada(chave) { return cacheLer(EMAIL + '|' + chave + '|versao'); }
+  /* O dashboard abriu com um resultado guardado (sem chamar carregar): confere a versão em segundo plano,
+     como carregar() faria, e as próximas chamadas de carregar() vão ao servidor. */
+  function conferir(chave, geradoEm) {
+    jaCarregou[chave] = true;
+    conferirEmSegundoPlano(chave, EMAIL + '|' + chave, geradoEm);
+  }
+
+  function montarItens(arquivosTodos, dados, opcoes, cellDates) {
+    var arquivos = arquivosTodos.filter(opcoes.filtro || function () { return true; });
+    return arquivos.map(function (a, i) {
+      var abas = {};
+      (a.partes || [a.arquivo]).forEach(function (nome) {
+        var parte = dados[nome] || {};
+        Object.keys(parte).forEach(function (k) { abas[k] = (abas[k] || []).concat(parte[k]); });
+      });
+      var item = novoItem(a, abas, cellDates);
+      if (opcoes.onProgress) opcoes.onProgress(i + 1, arquivos.length, a.relPath);
+      return item;
+    });
+  }
   function carregar(chave, opcoes) {
     opcoes = opcoes || {};
     var cellDates = opcoes.cellDates !== false;
     var chaveCache = EMAIL + '|' + chave;
+    var primeira = !jaCarregou[chave];
+    jaCarregou[chave] = true;
     return cacheLer(chaveCache).then(function (c) {
       var guardado = c && c.dados && c.geradoEm ? c : null;
+      if (primeira && guardado && guardado.arquivos && opcoes.fresco !== true) {
+        cacheGravar(chaveCache + '|versao', guardado.geradoEm);
+        conferirEmSegundoPlano(chave, chaveCache, guardado.geradoEm);
+        return { geradoEm: guardado.geradoEm, itens: montarItens(guardado.arquivos, guardado.dados, opcoes, cellDates), doNavegador: true };
+      }
       return chamar('api_ler_tudo', chave, guardado ? guardado.geradoEm : '').then(function (r) {
         var dados = r.igual ? guardado.dados : r.dados;
-        if (!r.igual) cacheGravar(chaveCache, { geradoEm: r.geradoEm, dados: r.dados });
-        var arquivos = r.arquivos.filter(opcoes.filtro || function () { return true; });
-        var itens = arquivos.map(function (a, i) {
-          var abas = {};
-          (a.partes || [a.arquivo]).forEach(function (nome) {
-            var parte = dados[nome] || {};
-            Object.keys(parte).forEach(function (k) { abas[k] = (abas[k] || []).concat(parte[k]); });
-          });
-          var item = { nome: a.relPath.split('/').pop(), relPath: a.relPath, mtime: a.mtime, workbook: montarWorkbook(abas, cellDates) };
-          if (opcoes.onProgress) opcoes.onProgress(i + 1, arquivos.length, a.relPath);
-          return item;
-        });
-        return { geradoEm: r.geradoEm, itens: itens };
+        if (!r.igual || !guardado.arquivos) cacheGravar(chaveCache, { geradoEm: r.geradoEm, arquivos: r.arquivos, dados: dados });
+        cacheGravar(chaveCache + '|versao', r.geradoEm);
+        return { geradoEm: r.geradoEm, itens: montarItens(r.arquivos, dados, opcoes, cellDates) };
       });
     }).catch(function (e) {
       // Servidor sem api_ler_tudo ou falha no lote: volta para a leitura arquivo a arquivo.
       if (window.console) console.warn('Leitura em lote falhou, usando leitura por arquivo:', e);
       return carregarPorArquivo(chave, opcoes);
     });
+  }
+
+  /* Confere com o servidor, sem travar a tela, se os dados guardados no navegador ainda são os atuais. */
+  function conferirEmSegundoPlano(chave, chaveCache, geradoEm) {
+    setTimeout(function () {
+      chamar('api_ler_tudo', chave, geradoEm).then(function (r) {
+        if (r.igual) return;
+        return cacheGravar(chaveCache, { geradoEm: r.geradoEm, arquivos: r.arquivos, dados: r.dados })
+          .then(function () { return cacheGravar(chaveCache + '|versao', r.geradoEm); })
+          .then(function () { avisoDadosNovos(chave); });
+      }).catch(function (e) { if (window.console) console.warn('Conferência em segundo plano falhou:', e); });
+    }, 300);
+  }
+  function avisoDadosNovos(chave) {
+    if (document.getElementById('portal-aviso-novos')) return;
+    var d = document.createElement('div');
+    d.id = 'portal-aviso-novos';
+    d.setAttribute('role', 'status');
+    d.style.cssText = 'position:fixed;right:20px;bottom:20px;z-index:9999;display:flex;align-items:center;gap:12px;' +
+      'padding:12px 14px 12px 16px;border-radius:12px;background:#1E293B;color:#F8FAFC;font:500 13px Inter,system-ui,sans-serif;' +
+      'box-shadow:0 10px 30px rgba(0,0,0,.35)';
+    d.innerHTML = '<span>Há dados mais novos no Drive.</span>' +
+      '<button type="button" style="border:0;border-radius:8px;padding:7px 12px;background:#2563EB;color:#fff;font:600 12px Inter,system-ui,sans-serif;cursor:pointer">Atualizar</button>' +
+      '<button type="button" aria-label="Fechar" style="border:0;background:none;color:#94A3B8;font-size:18px;line-height:1;cursor:pointer">×</button>';
+    var b = d.querySelectorAll('button');
+    b[0].onclick = function () { window.top.location.href = APP_URL + '?p=' + encodeURIComponent(chave); };   // reabre o dashboard (já com os dados novos guardados)
+    b[1].onclick = function () { d.remove(); };
+    document.body.appendChild(d);
+  }
+
+  /* Botão "Atualizar dados" (shell): renova no navegador os dados dos OUTROS dashboards do usuário, para que eles
+     já abram atualizados, sem precisar clicar em Atualizar em cada um. Só baixa o que mudou no Drive.
+     Devolve { total, novos, falhas:[chave] } e nunca rejeita. */
+  function atualizarOutros(chaves) {
+    var res = { total: 0, novos: 0, falhas: [] };
+    return Promise.all((chaves || []).map(function (chave) {
+      var chaveCache = EMAIL + '|' + chave;
+      res.total++;
+      return cacheLer(chaveCache).then(function (c) {
+        var tem = c && c.dados && c.geradoEm && c.arquivos;
+        return chamar('api_ler_tudo', chave, tem ? c.geradoEm : '').then(function (r) {
+          if (r.igual) return;
+          res.novos++;
+          return cacheGravar(chaveCache, { geradoEm: r.geradoEm, arquivos: r.arquivos, dados: r.dados })
+            .then(function () { return cacheGravar(chaveCache + '|versao', r.geradoEm); });
+        });
+      }).catch(function (e) { res.falhas.push(chave); if (window.console) console.warn('Atualização de ' + chave + ' falhou:', e); });
+    })).then(function () { return res; });
   }
 
   /* Leitura antiga (1 chamada por arquivo), mantida como reserva. */
@@ -137,7 +292,7 @@ window.PORTAL = (function () {
           if (prox >= arquivos.length) return;
           var i = prox++, a = arquivos[i];
           lerArquivo(chave, a).then(function (abas) {
-            itens[i] = { nome: a.relPath.split('/').pop(), relPath: a.relPath, mtime: a.mtime, workbook: montarWorkbook(abas, cellDates) };
+            itens[i] = novoItem(a, abas, cellDates);
             feitos++;
             if (opcoes.onProgress) opcoes.onProgress(feitos, arquivos.length, a.relPath);
             if (feitos === arquivos.length) ok({ geradoEm: m.geradoEm, itens: itens });
@@ -151,6 +306,123 @@ window.PORTAL = (function () {
 
   function voltarInicio() { window.top.location.href = APP_URL + '?p=home'; }
 
-  return { APP_URL: APP_URL, EMAIL: EMAIL, listar: listar, lerAbas: lerAbas, carregar: carregar, voltarInicio: voltarInicio };
+  /* ---- exportação das planilhas da base (menu lateral › Exportar) ----------
+     PORTAL.planilhas(chave) -> Promise<{ geradoEm, grupos:[{ id, rotulo, itens:[{ id, rotulo, nome, linhas, arquivo }] }] }>
+       Um grupo por pasta do relPath (ex.: Fluxo › Entradas, Saídas) ou por arquivo; itens do mais recente
+       para o mais antigo. 'nome' = nome do arquivo baixado, sem extensão (ex.: 'Saídas_2026').
+     PORTAL.lerPlanilha(chave, item) -> Promise<{ abas:{nome:[[...]]}, linhas, nomesAbas }>   (usa o cache do navegador)
+     PORTAL.baixarPlanilha(item, dados, formato, aba) -> nome do arquivo gerado ('xlsx' = todas as abas; 'csv' = uma aba) */
+  var ROTULOS = {   // nomes amigáveis para arquivos sem pasta ou com nome técnico
+    'base_de_dados.json': { grupo: 'Lançamentos dos cartões', nome: 'Lançamentos_Cartoes_Corporativos' },
+    'pix.json':           { grupo: 'Pix', nome: 'Pix' },
+    'cartoes.p001.json':  { grupo: 'Transações com cartão', nome: 'Transações_Cartões' },
+    'maquinas_erp.json':  { grupo: 'Parque de máquinas (ERP)', nome: 'Parque_de_Máquinas' },
+    'igrejas_erp.json':   { grupo: 'Igrejas (ERP)', nome: 'Igrejas' }
+  };
+  function semAcento(s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase(); }
+
+  function planilhas(chave) {
+    return listar(chave).then(function (m) {
+      var grupos = [], porId = {};
+      (m.arquivos || []).forEach(function (a) {
+        var partes = String(a.relPath || a.arquivo).split('/');
+        var base = partes.pop().replace(/\.[^.]+$/, '');
+        var pasta = partes.join('/');
+        var r = ROTULOS[a.arquivo] || {};
+        var gRot = r.grupo || pasta || base.replace(/_/g, ' ');
+        var nome = r.nome || base;
+        // 'Saídas/Saidas_2026' -> 'Saídas_2026' (usa a grafia da pasta quando o arquivo começa com o nome dela)
+        if (!r.nome && pasta && semAcento(base).indexOf(semAcento(pasta)) === 0) nome = pasta + base.slice(pasta.length);
+        var ano = /(?:^|[_ -])((?:19|20)\d{2})(?:$|[_ .-])/.exec(base);
+        var gid = semAcento(gRot);
+        if (!porId[gid]) { porId[gid] = { id: gid, rotulo: gRot, itens: [] }; grupos.push(porId[gid]); }
+        porId[gid].itens.push({ id: a.arquivo, rotulo: ano ? ano[1] : base.replace(/_/g, ' '), nome: nome, linhas: a.linhas, arquivo: a, grupo: gRot, geradoEm: m.geradoEm });
+      });
+      grupos.forEach(function (g) { g.itens.sort(function (x, y) { return String(y.rotulo).localeCompare(String(x.rotulo), 'pt-BR', { numeric: true }); }); });
+      return { geradoEm: m.geradoEm, grupos: grupos };
+    });
+  }
+
+  function lerPlanilha(chave, item) {
+    var a = item.arquivo, nomes = a.partes || [a.arquivo];
+    return cacheLer(EMAIL + '|' + chave).then(function (c) {
+      var dados = c && c.dados;
+      if (dados && c.geradoEm === item.geradoEm && nomes.every(function (n) { return dados[n]; })) return dados;   // só o cache da versão atual
+      return lerArquivo(chave, a).then(function (abas) { var d = {}; d[nomes[0]] = abas; nomes = [nomes[0]]; return d; });
+    }).then(function (dados) {
+      var abas = {};
+      nomes.forEach(function (n) { var p = dados[n] || {}; Object.keys(p).forEach(function (k) { abas[k] = (abas[k] || []).concat(p[k]); }); });
+      var nomesAbas = Object.keys(abas), linhas = 0;
+      nomesAbas.forEach(function (k) { linhas += Math.max(0, abas[k].length - 1); });
+      return { abas: abas, nomesAbas: nomesAbas, linhas: linhas };
+    });
+  }
+
+  // '\u0001D:2026-01-05T00:00:00' -> partes da data, sem passar pelo fuso do navegador
+  function partesData(c) {
+    var m = /^(\d{4})-(\d{2})-(\d{2})(?:T(\d{2}):(\d{2}):?(\d{2})?)?/.exec(c.slice(MARCA_DATA.length));
+    return m ? { y: +m[1], mo: +m[2], d: +m[3], h: +(m[4] || 0), mi: +(m[5] || 0), s: +(m[6] || 0) } : null;
+  }
+  function ehData(c) { return typeof c === 'string' && c.indexOf(MARCA_DATA) === 0; }
+  var p2 = function (n) { return (n < 10 ? '0' : '') + n; };
+
+  function folhaXlsx(linhas) {
+    var datas = [];
+    var aoa = linhas.map(function (l, r) {
+      return l.map(function (c, k) {
+        if (!ehData(c)) return c;
+        var p = partesData(c); if (!p) return c;
+        datas.push([r, k, p.h || p.mi || p.s]);
+        return (Date.UTC(p.y, p.mo - 1, p.d, p.h, p.mi, p.s) - Date.UTC(1899, 11, 30)) / 86400000;
+      });
+    });
+    var ws = XLSX.utils.aoa_to_sheet(aoa);
+    datas.forEach(function (x) { var cel = ws[XLSX.utils.encode_cell({ r: x[0], c: x[1] })]; if (cel) cel.z = x[2] ? 'dd/mm/yyyy hh:mm' : 'dd/mm/yyyy'; });
+    var larg = [];
+    linhas.slice(0, 300).forEach(function (l) { l.forEach(function (c, k) { var n = ehData(c) ? 10 : String(c == null ? '' : c).length; larg[k] = Math.min(60, Math.max(larg[k] || 8, n + 2)); }); });
+    ws['!cols'] = larg.map(function (w) { return { wch: w || 8 }; });
+    if (linhas.length > 1) ws['!autofilter'] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: 0, c: Math.max(0, larg.length - 1) } }) };
+    return ws;
+  }
+
+  function celulaCsv(c) {
+    var v;
+    if (c == null) v = '';
+    else if (ehData(c)) { var p = partesData(c); v = p ? p2(p.d) + '/' + p2(p.mo) + '/' + p.y + (p.h || p.mi || p.s ? ' ' + p2(p.h) + ':' + p2(p.mi) : '') : c; }
+    else if (typeof c === 'number') v = String(c).replace('.', ',');
+    else v = String(c);
+    return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v;
+  }
+
+  function salvar(blob, nome) {
+    var a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = nome;
+    document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function () { URL.revokeObjectURL(a.href); }, 5000);
+  }
+
+  function baixarPlanilha(item, dados, formato, aba) {
+    if (formato === 'csv') {
+      var k = aba || dados.nomesAbas[0];
+      var texto = (dados.abas[k] || []).map(function (l) { return l.map(celulaCsv).join(';'); }).join('\r\n');
+      var nome = item.nome + (dados.nomesAbas.length > 1 ? '_' + k : '') + '.csv';
+      salvar(new Blob(['﻿' + texto], { type: 'text/csv;charset=utf-8' }), nome);
+      return nome;
+    }
+    var wb = XLSX.utils.book_new(), usados = {};
+    dados.nomesAbas.forEach(function (k) {
+      var n = String(k).replace(/[\\\/\?\*\[\]:]/g, ' ').slice(0, 31) || 'Planilha', i = 2;
+      while (usados[n.toLowerCase()]) n = n.slice(0, 28) + ' ' + (i++);
+      usados[n.toLowerCase()] = 1;
+      XLSX.utils.book_append_sheet(wb, folhaXlsx(dados.abas[k]), n);
+    });
+    var arq = item.nome + '.xlsx';
+    var buf = XLSX.write(wb, { bookType: 'xlsx', type: 'array', compression: true });
+    salvar(new Blob([buf], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), arq);
+    return arq;
+  }
+
+  return { APP_URL: APP_URL, EMAIL: EMAIL, listar: listar, lerAbas: lerAbas, carregar: carregar, voltarInicio: voltarInicio,
+           objetos: objetos, linhas: linhas, guardar: guardar, lerGuardado: lerGuardado, versaoGuardada: versaoGuardada, conferir: conferir,
+           atualizarOutros: atualizarOutros, planilhas: planilhas, lerPlanilha: lerPlanilha, baixarPlanilha: baixarPlanilha };
 })();
 </script>

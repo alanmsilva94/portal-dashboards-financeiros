@@ -10,6 +10,15 @@ const ACESSOS = {
   // 'fulano@empresa.exemplo.com': ['analise', 'fluxo'],
 };
 
+/**
+ * Quem pode incluir, alterar, excluir e restaurar lançamentos em Cartões Corporativos › Lançamentos.
+ * Precisa também ter acesso ao dashboard 'cartoes' acima. Os demais só consultam.
+ */
+const EDITORES_CARTOES = [
+  'voce@empresa.exemplo.com'
+  // 'fulano@empresa.exemplo.com',
+];
+
 const LIBERAR_DOMINIO = '';                 // ex.: '@empresa.exemplo.com' (deixe '' para só quem está na lista)
 const DASHBOARDS_PADRAO = [];               // ex.: ['analise']
 

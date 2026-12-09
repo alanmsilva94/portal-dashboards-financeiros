@@ -91,7 +91,54 @@
 @media (max-width:760px){
   .ct-tools .portal-input{min-width:0;flex:1}
 }
-@media print{.ct-acoes{display:none!important} .ct-cw{height:240px}}
+@media print{.ct-acoes{display:none!important} .ct-cw{height:240px} .ct-ed,.ct-col-acoes{display:none!important}}
+
+/* cadastro dos lançamentos (CRUD) */
+.ct-ed[hidden]{display:none!important}
+.ct-col-acoes{width:1%;text-align:center!important;white-space:nowrap;padding-left:6px!important;padding-right:8px!important}
+.ct-col-acoes .ct-ib+.ct-ib{margin-left:2px}
+#ct-tbl-lanc th,#ct-tbl-lanc td{padding-left:10px;padding-right:10px}
+.ct-ib{display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;border-radius:8px;color:var(--on-variant)}
+.ct-ib:hover{background:var(--high);color:var(--on-surface)} .ct-ib.del:hover{background:var(--bad-bg);color:var(--bad)}
+.ct-ib .material-symbols-outlined{font-size:18px}
+#ct-tbl-lanc tbody tr[data-id]{cursor:pointer}
+#ct-tbl-lanc tbody tr.ct-novo>td{animation:ctPisca 2.4s ease-out}
+@keyframes ctPisca{0%,30%{background:color-mix(in srgb,var(--ok) 22%,transparent)}100%{background:transparent}}
+.ct-id{font-size:11px;color:var(--on-variant);font-variant-numeric:tabular-nums;white-space:nowrap}
+.ct-dlg{border:0;padding:0;border-radius:16px;background:var(--lowest);color:var(--on-surface);box-shadow:0 24px 64px rgba(0,0,0,.35);width:min(720px,calc(100vw - 32px));max-height:calc(100vh - 32px)}
+.ct-dlg::backdrop{background:rgba(11,18,32,.55)}
+.ct-dlg form,.ct-dlg>.ct-dlg-in{display:flex;flex-direction:column;max-height:calc(100vh - 32px)}
+.ct-dlg-h{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:16px 20px;border-bottom:1px solid var(--outline-variant)}
+.ct-dlg-h h2{font-size:16px;font-weight:700;margin:0} .ct-dlg-h .s{font-size:12px;color:var(--on-variant)}
+.ct-dlg-b{padding:16px 20px;overflow:auto;display:flex;flex-direction:column;gap:14px}
+.ct-dlg-f{display:flex;flex-wrap:wrap;align-items:center;justify-content:flex-end;gap:8px;padding:12px 20px;border-top:1px solid var(--outline-variant)}
+.ct-dlg-f .esq{margin-right:auto;display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+.ct-frm{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:12px 14px}
+.ct-fld{display:flex;flex-direction:column;gap:4px;grid-column:span 2;min-width:0}
+.ct-fld.s3{grid-column:span 3} .ct-fld.s4{grid-column:span 4} .ct-fld.s6{grid-column:span 6}
+.ct-fld>span{font-size:11px;font-weight:700;color:var(--on-variant);letter-spacing:.02em}
+.ct-fld>span i{color:var(--bad);font-style:normal}
+.ct-fld .portal-input,.ct-fld .portal-sel{height:36px;width:100%;font-size:13px;border-radius:8px;color:var(--on-surface)}
+.ct-fld textarea.portal-input{height:auto;min-height:64px;padding:8px 12px;resize:vertical;font-family:inherit;line-height:1.4}
+.ct-fld .dica{font-size:11px;color:var(--on-variant);min-height:14px}
+.ct-fld .dica.novo{color:var(--warn)}
+.ct-fld.inv .portal-input,.ct-fld.inv .portal-sel{border-color:var(--bad)}
+.ct-fld input.num{text-align:right;font-variant-numeric:tabular-nums}
+.ct-msg{padding:10px 12px;border-radius:10px;font-size:13px;background:var(--bad-bg);color:var(--bad)} .ct-msg[hidden]{display:none}
+.ct-msg.warn{background:var(--warn-bg);color:var(--warn)} .ct-msg.ok{background:var(--ok-bg);color:var(--ok)}
+.ct-ficha{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px 16px;margin:0}
+.ct-ficha div{min-width:0} .ct-ficha dt{font-size:11px;font-weight:700;color:var(--on-variant)} .ct-ficha dd{margin:2px 0 0;font-size:14px;overflow-wrap:anywhere}
+.ct-ficha .obs{grid-column:1/-1;white-space:pre-wrap}
+.ct-aud{font-size:12px;color:var(--on-variant);display:flex;flex-wrap:wrap;gap:4px 16px}
+.ct-hist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.ct-hist li{border:1px solid var(--outline-variant);border-radius:10px;padding:10px 12px;font-size:12px;display:flex;flex-direction:column;gap:4px}
+.ct-hist .top{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+.ct-hist .top .q{color:var(--on-variant)} .ct-hist .top .portal-btn{margin-left:auto;height:28px}
+.ct-hist .dif{color:var(--on-variant)} .ct-hist .dif b{color:var(--on-surface);font-weight:600}
+.ct-hist-tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.ct-hist-tools .portal-input,.ct-hist-tools .portal-sel{height:34px}
+.ct-chk{display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600}
+@media (max-width:640px){.ct-frm{grid-template-columns:repeat(2,minmax(0,1fr))} .ct-fld,.ct-fld.s3,.ct-fld.s4,.ct-fld.s6{grid-column:span 2} .ct-fld.meia{grid-column:span 1}}
 </style>
 </head>
 <body>
@@ -174,13 +221,18 @@
 
   <!-- ===================== LANÇAMENTOS ===================== -->
   <section data-pagina="lancamentos"><div class="portal-page">
-    <div class="ct-head" data-t="Lançamentos" data-s="Todos os lançamentos do recorte atual dos filtros"></div>
+    <div class="ct-head" data-t="Lançamentos" data-s="Cadastro e consulta dos lançamentos do cartão (recorte atual dos filtros)"></div>
+    <div class="portal-callout info ct-ed" id="ct-ed-aviso" hidden><div class="row gap-3"><div class="ic"><span class="material-symbols-outlined">edit_note</span></div>
+      <div><div class="tt">Os lançamentos agora são cadastrados aqui</div><p>Use <b>Novo lançamento</b> para incluir e clique em uma linha para ver, editar ou excluir. Tudo é gravado direto na base do Drive — não é mais preciso atualizar a planilha nem subir o JSON.</p></div></div>
+      <button type="button" class="ct-ib" id="ct-ed-aviso-x" title="Não mostrar mais" aria-label="Fechar aviso"><span class="material-symbols-outlined">close</span></button></div>
     <div class="portal-panel">
       <div class="cab">
         <div><div class="t">Lançamentos do cartão</div><div class="s" id="ct-lanc-resumo"></div></div>
         <div class="ct-tools">
           <input type="search" class="portal-input" id="lcBusca" placeholder="Buscar descrição, cartão, natureza…" aria-label="Buscar lançamentos">
           <select class="portal-sel" id="lcStatus" aria-label="Filtrar por status"></select>
+          <button type="button" class="portal-btn" id="lcHist" title="Inclusões, alterações e exclusões"><span class="material-symbols-outlined">history</span>Histórico</button>
+          <button type="button" class="portal-btn primario ct-ed" id="lcNovo" hidden><span class="material-symbols-outlined">add</span>Novo lançamento</button>
           <select class="portal-sel" id="lcTam" aria-label="Linhas por página">
             <option value="15">15 por página</option><option value="25" selected>25 por página</option><option value="50">50 por página</option><option value="100">100 por página</option>
           </select>
@@ -248,7 +300,10 @@ function parseWorkbook(wb) {
       mes: String(mes), ano: +(g("ano") || (d ? d.getFullYear() : 0)), data: d,
       bandeira: String(g("bandeira") ?? "—"), cartao: String(g("cartão") ?? g("cartao") ?? "—"),
       natureza: String(g("natureza") ?? "—"), descricao: String(g("descrição") ?? g("descricao") ?? "—"),
-      valor: +(g("valor") || 0), depto: String(g("departamento") ?? "—"), status: String(g("status") ?? "—")
+      valor: +(g("valor") || 0), depto: String(g("departamento") ?? "—"), status: String(g("status") ?? "—"),
+      id: String(g("id") ?? ""), obs: String(g("observação") ?? g("observacao") ?? ""),
+      criadoPor: String(g("criado_por") ?? ""), criadoEm: String(g("criado_em") ?? ""),
+      alteradoPor: String(g("alterado_por") ?? ""), alteradoEm: String(g("alterado_em") ?? "")
     };
   }).filter(r => r.valor || r.data);
 }
@@ -257,7 +312,7 @@ function parseWorkbook(wb) {
 function saveCache() { lsSet("dashCartoesCache", JSON.stringify({ sig: STATE.lastSig, when: Date.now(), gerado: STATE.geradoEm, n: STATE.nPlan, rows: STATE.rows })); }
 function loadCache() {
   try {
-    const c = JSON.parse(lsGet("dashCartoesCache") || "null"); if (!c || !c.rows || !c.rows.length) return false;
+    const c = JSON.parse(lsGet("dashCartoesCache") || "null"); if (!c || !c.rows || !c.rows.length || !("id" in c.rows[0])) return false;   // cache de antes do cadastro (sem ID)
     STATE.rows = c.rows.map(r => ({ ...r, data: r.data ? new Date(r.data) : null })); STATE.lastSig = c.sig || "";
     STATE.geradoEm = c.gerado || ""; STATE.nPlan = c.n || 1;
     statusShell(); showDash(); buildFilters(); render(); return true;
@@ -296,7 +351,7 @@ async function refresh(force) {
     STATE.geradoEm = res.geradoEm; STATE.nPlan = res.itens.length;
     STATE.lastSig = (res.geradoEm || "") + "|" + res.itens.map(i => i.relPath + ":" + i.mtime).join(",");
     statusShell(); showDash(); buildFilters(); render(); saveCache();
-    if (force) toast("Dados atualizados.");
+    if (force && force !== "silencioso") toast("Dados atualizados.");
   } catch (e) {
     console.error(e);
     const msg = (e && e.message) || String(e);
@@ -368,10 +423,6 @@ function montaCabecalhos() {
     h.innerHTML = `<div><h1>${esc(h.dataset.t)}</h1><p>${esc(h.dataset.s)}<span class="ct-gerado"></span></p>
         <div class="selos"><span class="portal-chip info ct-selo"></span></div></div>
       <div class="ct-acoes">
-        <button type="button" class="ct-switch ct-auto" role="switch" aria-checked="true" title="Recarrega do Drive a cada 5 minutos"><i></i><b>Auto: ON</b></button>
-        <button type="button" class="portal-btn primario ct-atualizar"><span class="material-symbols-outlined">sync</span>Atualizar</button>
-        <button type="button" class="portal-btn ct-csv"><span class="material-symbols-outlined">table_chart</span>Exportar CSV</button>
-        <button type="button" class="portal-btn ct-imprimir"><span class="material-symbols-outlined">print</span>Imprimir</button>
       </div>`;
   });
   document.querySelectorAll(".ct-auto").forEach(b => b.onclick = () => setAuto(!STATE.auto));
@@ -428,7 +479,7 @@ function hexA(c, a) {
   const m = /^#([0-9a-f]{6})$/i.exec(c || ""); if (!m) return c;
   const n = parseInt(m[1], 16); return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},${a})`;
 }
-const serie = i => COR("graf-" + (i % 8 + 1));
+const serie = i => i < 6 ? COR("graf-cat-" + (i + 1)) : COR("graf-cat-outros");
 function draw(id, cfg) { STATE.charts[id]?.destroy(); STATE.charts[id] = new Chart($("#" + id), cfg); }
 function baseTip() {
   return { backgroundColor: COR("graf-tt-bg"), titleColor: COR("graf-tt-titulo"), bodyColor: COR("graf-tt-texto"), padding: 10, cornerRadius: 8, boxPadding: 4 };
@@ -576,7 +627,7 @@ function renderTree(rows) {
 function lancView() {
   const L = STATE.lanc, q = L.q.trim().toLowerCase();
   let r = STATE.filtered.filter(x => (!L.st || x.status === L.st) &&
-    (!q || [x.descricao, x.cartao, x.natureza, x.depto, x.bandeira, x.status, x.mes, fmtData(x.data), brl(x.valor)].some(s => String(s).toLowerCase().includes(q))));
+    (!q || [x.id, x.obs, x.criadoPor, nomeResp(x.criadoPor), x.descricao, x.cartao, x.natureza, x.depto, x.bandeira, x.status, x.mes, fmtData(x.data), brl(x.valor)].some(s => String(s).toLowerCase().includes(q))));
   const k = L.sk, d = L.sd;
   r = [...r].sort((a, b) => {
     const av = k === "data" ? (a.data ? +a.data : 0) : k === "valor" ? a.valor : String(a[k]);
@@ -585,19 +636,27 @@ function lancView() {
   });
   return r;
 }
-const COLS = [["data","Data"],["bandeira","Bandeira"],["cartao","Cartão"],["natureza","Natureza"],["descricao","Descrição"],["depto","Departamento"],["status","Status"],["valor","Valor"]];
+const COLS = [["data","Data"],["bandeira","Bandeira"],["cartao","Cartão"],["natureza","Natureza"],["descricao","Descrição"],["depto","Departamento"],["valor","Valor"],["status","Status"]];
+/* Responsável = quem incluiu o lançamento (Criado_por, gravado pelo servidor). "maria.silva@..." -> "Maria Silva". */
+const nomeResp = e => { e = String(e || "").trim(); if (!e) return "—"; if (e.toLowerCase() === "planilha") return "Planilha (importado)"; return e.split("@")[0].split(/[._-]+/).filter(Boolean).map(p => p.charAt(0).toUpperCase() + p.slice(1)).join(" "); };
 function renderLanc() {
   const L = STATE.lanc, r = lancView(), pages = Math.max(1, Math.ceil(r.length / L.ps));
   if (L.pg > pages) L.pg = pages; if (L.pg < 1) L.pg = 1;
   const ini = (L.pg - 1) * L.ps, fatia = r.slice(ini, ini + L.ps);
   const seta = k => L.sk === k ? `<span class="material-symbols-outlined">${L.sd > 0 ? "arrow_upward" : "arrow_downward"}</span>` : "";
-  $("#ct-tbl-lanc").innerHTML = `<thead><tr>${COLS.map(([k, n]) => `<th class="ct-th ${k === "valor" ? "num" : ""}" data-sk="${k}" aria-sort="${L.sk === k ? (L.sd > 0 ? "ascending" : "descending") : "none"}">${n} ${seta(k)}</th>`).join("")}</tr></thead><tbody>` +
-    (fatia.length ? fatia.map(x => `<tr title="${esc(x.descricao)}"><td class="nowrap">${fmtData(x.data)}</td><td>${esc(x.bandeira)}</td><td>${esc(x.cartao)}</td><td>${esc(x.natureza)}</td>
-      <td class="ct-desc">${esc(x.descricao)}</td><td>${esc(x.depto)}</td><td><span class="portal-chip ${/valid/i.test(x.status) ? "ok" : "warn"}">${esc(x.status)}</span></td><td class="num"><b>${brl(x.valor)}</b></td></tr>`).join("")
-      : '<tr><td colspan="8" class="c muted">Nenhum lançamento encontrado.</td></tr>') +
-    `</tbody><tfoot><tr><td colspan="7">Total (${num(r.length)} lançamentos)</td><td class="num">${brl(sum(r))}</td></tr></tfoot>`;
+  $("#ct-tbl-lanc").innerHTML = `<thead><tr>${COLS.map(([k, n]) => `<th class="ct-th ${k === "valor" ? "num" : ""}" data-sk="${k}" aria-sort="${L.sk === k ? (L.sd > 0 ? "ascending" : "descending") : "none"}">${n} ${seta(k)}</th>`).join("")}${CRUD.pode ? '<th class="ct-col-acoes">Ações</th>' : '<th class="ct-col-acoes" aria-hidden="true"></th>'}<th class="ct-th" data-sk="criadoPor" aria-sort="${L.sk === "criadoPor" ? (L.sd > 0 ? "ascending" : "descending") : "none"}">Responsável ${seta("criadoPor")}</th></tr></thead><tbody>` +
+    (fatia.length ? fatia.map(x => `<tr data-id="${esc(x.id)}" class="${x.id && x.id === CRUD.destaque ? "ct-novo" : ""}" title="${esc(x.descricao)}${x.obs ? " · Obs.: " + esc(x.obs) : ""}"><td class="nowrap">${fmtData(x.data)}${x.id ? `<div class="ct-id">${esc(x.id)}</div>` : ""}</td><td>${esc(x.bandeira)}</td><td>${esc(x.cartao)}</td><td>${esc(x.natureza)}</td>
+      <td class="ct-desc">${esc(x.descricao)}${x.obs ? ' <span class="portal-chip neutro">obs</span>' : ""}</td><td>${esc(x.depto)}</td><td class="num"><b>${brl(x.valor)}</b></td><td><span class="portal-chip ${chipStatus(x.status)}">${esc(x.status)}</span></td>
+      <td class="ct-col-acoes">${CRUD.pode && x.id ? `<button type="button" class="ct-ib" data-ac="editar" title="Editar" aria-label="Editar ${esc(x.id)}"><span class="material-symbols-outlined">edit</span></button><button type="button" class="ct-ib del" data-ac="excluir" title="Excluir" aria-label="Excluir ${esc(x.id)}"><span class="material-symbols-outlined">delete</span></button>` : ""}</td><td class="nowrap" title="Incluído por ${esc(x.criadoPor || "—")}${x.alteradoPor ? " · alterado por " + esc(x.alteradoPor) : ""}">${esc(nomeResp(x.criadoPor))}${x.alteradoPor ? `<div class="ct-id">alt.: ${esc(nomeResp(x.alteradoPor))}</div>` : ""}</td></tr>`).join("")
+      : '<tr><td colspan="10" class="c muted">Nenhum lançamento encontrado.</td></tr>') +
+    `</tbody><tfoot><tr><td colspan="6">Total (${num(r.length)} lançamentos)</td><td class="num">${brl(sum(r))}</td><td colspan="3"></td></tr></tfoot>`;
   $("#ct-tbl-lanc").querySelectorAll("th[data-sk]").forEach(th => th.onclick = () => {
     const k = th.dataset.sk; if (L.sk === k) L.sd = -L.sd; else { L.sk = k; L.sd = (k === "valor" || k === "data") ? -1 : 1; } L.pg = 1; renderLanc();
+  });
+  $("#ct-tbl-lanc").querySelectorAll("tbody tr[data-id]").forEach(tr => tr.onclick = ev => {
+    const id = tr.dataset.id; if (!id) return;
+    const b = ev.target.closest("button[data-ac]");
+    if (b && b.dataset.ac === "editar") abrirForm(id); else if (b && b.dataset.ac === "excluir") abrirExcluir(id); else abrirFicha(id);
   });
   $("#lcInfo").textContent = r.length ? `Mostrando ${ini + 1}–${ini + fatia.length} de ${num(r.length)}` : "Nenhum lançamento";
   $("#lcPag").textContent = `Página ${L.pg} de ${pages}`;
@@ -610,8 +669,8 @@ function exportCSV() {
   const r = lancView();
   if (!r.length) { toast("Não há lançamentos para exportar."); return; }
   const q = v => { v = String(v == null ? "" : v); return /[;"\n\r]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; };
-  const linhas = [COLS.map(c => c[1]).join(";")].concat(r.map(x =>
-    [fmtData(x.data), x.bandeira, x.cartao, x.natureza, x.descricao, x.depto, x.status, x.valor.toFixed(2).replace(".", ",")].map(q).join(";")));
+  const linhas = [["ID"].concat(COLS.map(c => c[1]), ["Responsável", "Observação"]).join(";")].concat(r.map(x =>
+    [x.id, fmtData(x.data), x.bandeira, x.cartao, x.natureza, x.descricao, x.depto, x.valor.toFixed(2).replace(".", ","), x.status, nomeResp(x.criadoPor), x.obs].map(q).join(";")));
   const blob = new Blob(["﻿" + linhas.join("\r\n")], { type: "text/csv;charset=utf-8" });
   const d = new Date(), nome = "cartoes_lancamentos_" + d.getFullYear() + p2(d.getMonth() + 1) + p2(d.getDate()) + ".csv";
   try {
@@ -619,6 +678,296 @@ function exportCSV() {
     document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(a.href), 4000);
     toast("CSV exportado: " + r.length + " lançamentos.");
   } catch (e) { toast("Não foi possível exportar: " + e.message); }
+}
+
+/* =========================================================================
+   CADASTRO DOS LANÇAMENTOS (CRUD) — grava direto na base do Drive (Cartoes_Lancamentos.gs)
+   Incluir / ver / alterar / excluir (com motivo) / histórico / restaurar.
+   Só quem está em EDITORES_CARTOES (Acessos.gs) vê os botões de edição.
+   ========================================================================= */
+const CRUD = { pode: false, status: ["Pendente", "Validado", "Estornado"], destaque: "", ocupado: false };
+const STATUS_CHIP = { validado: "ok", pendente: "warn", estornado: "neutro" };
+function chipStatus(s) { return STATUS_CHIP[String(s || "").toLowerCase()] || "warn"; }
+
+function chamarApi(fn, ...args) {
+  return new Promise((ok, erro) => {
+    google.script.run.withSuccessHandler(ok).withFailureHandler(e => erro(new Error((e && e.message) || String(e))))[fn](...args);
+  });
+}
+const isoData = d => d ? d.getFullYear() + "-" + p2(d.getMonth() + 1) + "-" + p2(d.getDate()) : "";
+const fmtQuando = s => { if (!s) return ""; const m = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})/.exec(s); return m ? `${m[3]}/${m[2]}/${m[1]} ${m[4]}:${m[5]}` : s; };
+const quem = e => String(e || "").replace(/@portal\.com\.br$/i, "");
+const versaoDe = r => r.alteradoEm || r.criadoEm || "";
+const acharReg = id => STATE.rows.find(r => r.id === id);
+function valorTexto(v) { return (+v || 0).toLocaleString("pt-BR", { minimumFractionDigits: 2, maximumFractionDigits: 2 }); }
+function lerValor(s) {
+  s = String(s || "").replace(/[R$\s]/g, "");
+  if (s.includes(",")) s = s.replace(/\./g, "").replace(",", ".");
+  return s === "" ? NaN : Number(s);
+}
+const chaveTxt = s => String(s || "").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/[–—]/g, "-").replace(/\s+/g, " ").trim().toLowerCase();
+
+async function iniciarCrud() {
+  try {
+    const i = await chamarApi("api_cartoes_info");
+    CRUD.pode = !!i.podeEditar; if (i.status) CRUD.status = i.status;
+    document.querySelectorAll(".ct-ed").forEach(e => e.hidden = !CRUD.pode);
+    if (lsGet("ctAvisoCadastro") === "ok") $("#ct-ed-aviso").hidden = true;
+    $("#ct-ed-aviso-x").onclick = () => { $("#ct-ed-aviso").hidden = true; lsSet("ctAvisoCadastro", "ok"); };
+    if (i.migrou) { toast("Base preparada para o cadastro: cada lançamento recebeu um ID."); await recarregar(); }
+    else renderLanc();
+  } catch (e) { console.warn("Cadastro indisponível:", e); }
+}
+
+/** Recarrega a base após uma gravação (espera uma atualização automática em andamento terminar). */
+async function recarregar() {
+  for (let i = 0; i < 100 && STATE.busy; i++) await new Promise(r => setTimeout(r, 150));
+  STATE.busy = false;
+  await refresh("silencioso");
+}
+
+/* ------------------------------- diálogos -------------------------------- */
+function dialogo(id, html) {
+  let d = document.getElementById(id);
+  if (!d) { d = document.createElement("dialog"); d.id = id; d.className = "ct-dlg"; document.body.appendChild(d); }
+  d.innerHTML = html;
+  d.querySelectorAll("[data-fechar]").forEach(b => b.onclick = () => d.close());
+  if (!d.open) d.showModal();
+  return d;
+}
+function listaValores(campo, filtro) {
+  const m = new Map();
+  STATE.rows.filter(filtro || (() => true)).forEach(r => { const v = r[campo]; if (v && v !== "—") m.set(v, (m.get(v) || 0) + 1); });
+  return [...m].sort((a, b) => b[1] - a[1] || String(a[0]).localeCompare(String(b[0]), "pt-BR")).map(x => String(x[0]));
+}
+const opcoesDL = vals => vals.map(v => `<option value="${esc(v)}"></option>`).join("");
+
+/* --------------------------- ficha (ver) -------------------------------- */
+function abrirFicha(id) {
+  const r = acharReg(id); if (!r) return;
+  const campo = (rot, v, cls) => `<div class="${cls || ""}"><dt>${rot}</dt><dd>${v}</dd></div>`;
+  const d = dialogo("ct-dlg-ficha", `<div class="ct-dlg-in">
+    <div class="ct-dlg-h"><div><h2>${esc(r.descricao)}</h2><div class="s">${esc(r.id)} · ${fmtData(r.data)} · cartão ${esc(r.cartao)}</div></div>
+      <button type="button" class="ct-ib" data-fechar aria-label="Fechar"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="ct-dlg-b">
+      <dl class="ct-ficha" style="margin:0">
+        ${campo("Valor", `<b>${brl(r.valor)}</b>`)}${campo("Status", `<span class="portal-chip ${chipStatus(r.status)}">${esc(r.status)}</span>`)}
+        ${campo("Data", fmtData(r.data))}${campo("Mês/Ano", esc(r.mes + "/" + r.ano))}
+        ${campo("Bandeira", esc(r.bandeira))}${campo("Cartão", esc(r.cartao))}
+        ${campo("Natureza", esc(r.natureza))}${campo("Departamento", esc(r.depto))}
+        ${campo("Descrição", esc(r.descricao), "obs")}
+        ${r.obs ? campo("Observação", esc(r.obs), "obs") : ""}
+      </dl>
+      <div class="ct-aud"><span>Incluído por <b>${esc(quem(r.criadoPor) || "—")}</b> em ${esc(fmtQuando(r.criadoEm) || "—")}</span>
+        ${r.alteradoEm ? `<span>Última alteração: <b>${esc(quem(r.alteradoPor))}</b> em ${esc(fmtQuando(r.alteradoEm))}</span>` : ""}</div>
+      <div><div class="ct-lv-h" style="margin-bottom:8px">Histórico deste lançamento</div><ul class="ct-hist" id="ct-ficha-hist"><li class="muted">Carregando…</li></ul></div>
+    </div>
+    <div class="ct-dlg-f">
+      ${CRUD.pode ? `<div class="esq"><button type="button" class="portal-btn" id="fcDup" title="Novo lançamento com os mesmos dados"><span class="material-symbols-outlined">content_copy</span>Duplicar</button>
+        <button type="button" class="portal-btn" id="fcExc" style="color:var(--bad)"><span class="material-symbols-outlined">delete</span>Excluir</button></div>
+        <button type="button" class="portal-btn primario" id="fcEd"><span class="material-symbols-outlined">edit</span>Editar</button>` : ""}
+      <button type="button" class="portal-btn" data-fechar>Fechar</button>
+    </div></div>`);
+  if (CRUD.pode) {
+    d.querySelector("#fcEd").onclick = () => { d.close(); abrirForm(id); };
+    d.querySelector("#fcExc").onclick = () => { d.close(); abrirExcluir(id); };
+    d.querySelector("#fcDup").onclick = () => { d.close(); abrirForm(null, r); };
+  }
+  chamarApi("api_cartoes_historico", id, 50).then(h => {
+    const ul = d.querySelector("#ct-ficha-hist"); if (!ul) return;
+    ul.innerHTML = h.length ? h.map(itemHist).join("") : '<li class="muted">Sem registros (lançamento anterior ao cadastro no Portal).</li>';
+  }).catch(e => { const ul = d.querySelector("#ct-ficha-hist"); if (ul) ul.innerHTML = `<li class="muted">${esc(e.message)}</li>`; });
+}
+
+/* --------------------------- formulário --------------------------------- */
+const CAMPOS_FORM = ["data", "bandeira", "cartao", "natureza", "descricao", "depto", "valor", "status", "obs"];
+function abrirForm(id, modelo) {
+  if (!CRUD.pode) return;
+  const r = id ? acharReg(id) : null;
+  if (id && !r) { toast("Lançamento não encontrado. Atualize a página."); return; }
+  const base = r || modelo || {};
+  const v = {
+    data: base.data ? isoData(base.data instanceof Date ? base.data : new Date(base.data)) : isoData(new Date()),
+    bandeira: base.bandeira || listaValores("bandeira")[0] || "MasterCard", cartao: base.cartao || "",
+    natureza: base.natureza || "", descricao: base.descricao || "", depto: base.depto || "",
+    valor: base.valor ? valorTexto(base.valor) : "", status: r ? r.status : "Pendente", obs: r ? r.obs : (base.obs || "")
+  };
+  const st = CRUD.status.includes(v.status) ? CRUD.status : CRUD.status.concat([v.status]);
+  const opcoesSel = (lista, atual) => { const vs = [...new Set(lista)].sort((a, b) => String(a).localeCompare(String(b), "pt-BR")); if (atual && !vs.includes(atual)) vs.unshift(atual); return `<option value="">Selecione…</option>` + vs.map(s => `<option value="${esc(s)}"${s === atual ? " selected" : ""}>${esc(s)}</option>`).join(""); };
+  const d = dialogo("ct-dlg-form", `<form novalidate>
+    <div class="ct-dlg-h"><div><h2>${r ? "Editar lançamento" : "Novo lançamento"}</h2><div class="s">${r ? esc(r.id) + " · incluído por " + esc(quem(r.criadoPor)) + " em " + esc(fmtQuando(r.criadoEm)) : "Cartão de crédito Santander"}</div></div>
+      <button type="button" class="ct-ib" data-fechar aria-label="Fechar"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="ct-dlg-b">
+      <div class="ct-msg" id="fmMsg" hidden></div>
+      <div class="ct-frm">
+        <label class="ct-fld meia"><span>Data <i>*</i></span><input type="date" class="portal-input" name="data" required value="${esc(v.data)}"><small class="dica"></small></label>
+        <label class="ct-fld meia"><span>Valor (R$) <i>*</i></span><input type="text" inputmode="decimal" class="portal-input num" name="valor" required placeholder="0,00" value="${esc(v.valor)}"><small class="dica">Negativo para estorno/crédito</small></label>
+        <label class="ct-fld"><span>Status <i>*</i></span><select class="portal-sel" name="status">${st.map(s => `<option${s === v.status ? " selected" : ""}>${esc(s)}</option>`).join("")}</select><small class="dica"></small></label>
+        <label class="ct-fld meia"><span>Cartão (final) <i>*</i></span><select class="portal-sel" name="cartao" required>${opcoesSel(listaValores("cartao"), v.cartao)}</select><small class="dica"></small></label>
+        <label class="ct-fld meia"><span>Bandeira <i>*</i></span><select class="portal-sel" name="bandeira" required>${opcoesSel(listaValores("bandeira"), v.bandeira)}</select><small class="dica"></small></label>
+        <label class="ct-fld"><span>Departamento <i>*</i></span><select class="portal-sel" name="depto" required>${opcoesSel(listaValores("depto"), v.depto)}</select><small class="dica"></small></label>
+        <label class="ct-fld s3"><span>Natureza <i>*</i></span><select class="portal-sel" name="natureza" required>${opcoesSel(listaValores("natureza"), v.natureza)}</select><small class="dica"></small></label>
+        <label class="ct-fld s3"><span>Descrição <i>*</i></span><select class="portal-sel" name="descricao" required>${opcoesSel([], v.descricao)}</select><small class="dica"></small></label>
+        <label class="ct-fld s6"><span>Observação</span><textarea class="portal-input" name="obs" maxlength="1000" rows="2" placeholder="Uso interno: nº da fatura, reserva, quem solicitou…">${esc(v.obs)}</textarea></label>
+        ${r ? `<label class="ct-fld s6"><span>Motivo da alteração</span><input type="text" class="portal-input" name="motivo" maxlength="300" placeholder="Opcional — fica registrado no histórico"></label>` : ""}
+      </div>
+    </div>
+    <div class="ct-dlg-f">
+      ${r ? "" : `<div class="esq"><label class="ct-chk" title="Mantém data, cartão, bandeira e status para o próximo"><input type="checkbox" id="fmOutro"> Continuar incluindo</label></div>`}
+      <button type="button" class="portal-btn" data-fechar>Cancelar</button>
+      <button type="submit" class="portal-btn primario" id="fmSalvar"><span class="material-symbols-outlined">save</span>${r ? "Salvar alterações" : "Incluir lançamento"}</button>
+    </div></form>`);
+  const f = d.querySelector("form"), el = n => f.elements[n];
+  const listas = { bandeira: listaValores("bandeira"), cartao: listaValores("cartao"), depto: listaValores("depto"), natureza: listaValores("natureza") };
+  const descricoes = () => { const n = chaveTxt(el("natureza").value); return listaValores("descricao", x => !n || chaveTxt(x.natureza) === n); };
+  const atualizaDescricoes = inicial => { const s = el("descricao"), atual = s.value, ds = descricoes(); s.innerHTML = opcoesSel(ds, inicial === true || ds.includes(atual) ? atual : ""); };
+  // dica "valor novo": ajuda a manter a grafia padronizada
+  const dica = (nome, txt, cls) => { const s = el(nome).closest(".ct-fld").querySelector(".dica"); s.textContent = txt; s.className = "dica " + (cls || ""); };
+  const conferirNovo = nome => {
+    const val = el(nome).value.trim(); if (!val) { dica(nome, ""); return; }
+    const lista = nome === "descricao" ? listaValores("descricao") : listas[nome];
+    const igual = lista.find(x => chaveTxt(x) === chaveTxt(val));
+    if (igual && igual !== val) { el(nome).value = igual; dica(nome, ""); }
+    else if (!igual) dica(nome, nome === "cartao" ? "Cartão novo na base" : "Valor novo — confira a grafia", "novo");
+    else dica(nome, nome === "descricao" && el("natureza").value && !descricoes().some(x => x === igual) ? "Descrição usada em outra natureza" : "");
+  };
+  ["bandeira", "cartao", "depto", "natureza", "descricao"].forEach(n => el(n).addEventListener("change", () => { conferirNovo(n); if (n === "natureza") atualizaDescricoes(); }));
+  f.addEventListener("input", ev => { const fl = ev.target.closest(".ct-fld"); if (fl) fl.classList.remove("inv"); if (!f.querySelector(".ct-fld.inv")) d.querySelector("#fmMsg").hidden = true; });
+  el("valor").addEventListener("blur", () => { const n = lerValor(el("valor").value); if (isFinite(n)) el("valor").value = valorTexto(n); });
+  el("data").addEventListener("change", () => {
+    const dt = el("data").value; dica("data", dt && dt > isoData(new Date()) ? "Data futura — confira" : "", dt && dt > isoData(new Date()) ? "novo" : "");
+  });
+  atualizaDescricoes(true);
+  setTimeout(() => (r ? el("valor") : (el("cartao").value ? el("valor") : el("cartao"))).focus(), 30);
+
+  f.onsubmit = async ev => {
+    ev.preventDefault(); if (CRUD.ocupado) return;
+    const msg = d.querySelector("#fmMsg"); msg.hidden = true;
+    f.querySelectorAll(".ct-fld").forEach(x => x.classList.remove("inv"));
+    const e = {}; CAMPOS_FORM.forEach(n => e[n] = el(n).value.trim ? el(n).value.trim() : el(n).value);
+    const erros = [];
+    const inv = (n, t) => { el(n).closest(".ct-fld").classList.add("inv"); erros.push(t); };
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(e.data)) inv("data", "Informe a data.");
+    if (!/^\d{4}$/.test(e.cartao)) inv("cartao", "Cartão: 4 últimos dígitos.");
+    const vl = lerValor(e.valor); if (!isFinite(vl) || vl === 0) inv("valor", "Valor inválido."); else e.valor = Math.round(vl * 100) / 100;
+    [["bandeira", "Bandeira"], ["depto", "Departamento"], ["natureza", "Natureza"], ["descricao", "Descrição"]].forEach(([n, t]) => { if (!e[n]) inv(n, t + " é obrigatório."); });
+    if (erros.length) { msg.textContent = erros.join(" "); msg.className = "ct-msg"; msg.hidden = false; f.querySelector(".inv input,.inv select")?.focus(); return; }
+    if (r) e.id = r.id;
+    const opcoes = { motivo: r && el("motivo") ? el("motivo").value.trim() : "" };
+    await gravarForm(d, f, e, r ? versaoDe(r) : null, opcoes, !!(!r && d.querySelector("#fmOutro")?.checked));
+  };
+}
+
+async function gravarForm(d, f, e, versao, opcoes, continuar) {
+  const msg = d.querySelector("#fmMsg"), btn = d.querySelector("#fmSalvar");
+  CRUD.ocupado = true; btn.disabled = true; const txt = btn.innerHTML; btn.innerHTML = '<span class="material-symbols-outlined portal-gira">sync</span>Gravando…';
+  try {
+    let res = await chamarApi("api_cartoes_salvar", e, versao, opcoes);
+    if (!res.ok && res.aviso === "duplicado") {
+      const ig = res.iguais[0];
+      if (!confirmarSimples(`Já existe ${res.iguais.length > 1 ? res.iguais.length + " lançamentos iguais" : "um lançamento igual"} (${ig.id}: ${fmtData(new Date(ig.data + "T00:00:00"))}, cartão ${ig.cartao}, ${ig.descricao}, ${brl(ig.valor)}).\n\nIncluir mesmo assim? (IOF e estornos repetidos podem ser legítimos.)`)) {
+        msg.textContent = "Inclusão cancelada: lançamento igual já existe (" + res.iguais.map(x => x.id).join(", ") + ")."; msg.className = "ct-msg warn"; msg.hidden = false; return;
+      }
+      res = await chamarApi("api_cartoes_salvar", e, versao, Object.assign({}, opcoes, { confirmarDuplicado: true }));
+    }
+    if (res.semMudanca) { toast("Nada foi alterado."); d.close(); return; }
+    CRUD.destaque = res.registro.id;
+    toast((e.id ? "Lançamento alterado: " : "Lançamento incluído: ") + res.registro.id);
+    if (continuar) {
+      ["valor", "descricao", "natureza", "depto", "obs"].forEach(n => f.elements[n].value = ""); f.elements.natureza.dispatchEvent(new Event("change"));
+      f.querySelectorAll(".dica").forEach(x => { if (!x.closest(".ct-fld").querySelector("[name=valor]")) x.textContent = ""; });
+      msg.textContent = "Incluído " + res.registro.id + " · " + res.registro.descricao + " · " + brl(res.registro.valor) + ". Preencha o próximo."; msg.className = "ct-msg ok"; msg.hidden = false;
+      f.elements.valor.focus();
+    } else d.close();
+    await recarregar();
+    irParaLancamento(res.registro.id);
+  } catch (err) {
+    msg.textContent = err.message; msg.className = "ct-msg"; msg.hidden = false;
+  } finally { CRUD.ocupado = false; btn.disabled = false; btn.innerHTML = txt; }
+}
+function confirmarSimples(t) { return window.confirm(t); }
+
+/** Leva a tabela até o lançamento (se estiver no recorte atual dos filtros) e destaca a linha. */
+function irParaLancamento(id) {
+  const L = STATE.lanc, lista = lancView(), i = lista.findIndex(x => x.id === id);
+  if (i < 0) { toast("O lançamento " + id + " foi gravado, mas está fora dos filtros atuais."); return; }
+  L.pg = Math.floor(i / L.ps) + 1; renderLanc();
+  setTimeout(() => { CRUD.destaque = ""; }, 2500);
+}
+
+/* ------------------------------ exclusão --------------------------------- */
+function abrirExcluir(id) {
+  const r = acharReg(id); if (!r || !CRUD.pode) return;
+  const d = dialogo("ct-dlg-exc", `<form novalidate>
+    <div class="ct-dlg-h"><div><h2>Excluir lançamento</h2><div class="s">${esc(r.id)}</div></div>
+      <button type="button" class="ct-ib" data-fechar aria-label="Fechar"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="ct-dlg-b">
+      <p style="font-size:14px">${fmtData(r.data)} · cartão ${esc(r.cartao)} · ${esc(r.natureza)} › <b>${esc(r.descricao)}</b> · ${esc(r.depto)} · <b>${brl(r.valor)}</b> · ${esc(r.status)}</p>
+      <div class="ct-msg" id="exMsg" hidden></div>
+      <label class="ct-fld s6" style="grid-column:auto"><span>Motivo da exclusão <i>*</i></span><input type="text" class="portal-input" name="motivo" maxlength="300" required placeholder="Ex.: lançado em duplicidade"></label>
+      <p class="muted" style="font-size:12px">O lançamento sai da base e do dashboard. Uma cópia fica no Histórico, de onde pode ser restaurado.</p>
+    </div>
+    <div class="ct-dlg-f"><button type="button" class="portal-btn" data-fechar>Cancelar</button>
+      <button type="submit" class="portal-btn primario" id="exOk" style="background:var(--bad)"><span class="material-symbols-outlined">delete</span>Excluir</button></div></form>`);
+  const f = d.querySelector("form"); setTimeout(() => f.elements.motivo.focus(), 30);
+  f.onsubmit = async ev => {
+    ev.preventDefault(); if (CRUD.ocupado) return;
+    const m = f.elements.motivo.value.trim(), msg = d.querySelector("#exMsg");
+    if (m.length < 5) { msg.textContent = "Informe o motivo (mínimo 5 caracteres)."; msg.hidden = false; f.elements.motivo.focus(); return; }
+    const b = d.querySelector("#exOk"); CRUD.ocupado = true; b.disabled = true;
+    try {
+      await chamarApi("api_cartoes_excluir", id, versaoDe(r), m);
+      d.close(); toast("Lançamento " + id + " excluído. Pode ser restaurado pelo Histórico.");
+      await recarregar();
+    } catch (e) { msg.textContent = e.message; msg.hidden = false; }
+    finally { CRUD.ocupado = false; b.disabled = false; }
+  };
+}
+
+/* ------------------------------ histórico -------------------------------- */
+const ACOES = { incluir: ["Inclusão", "ok", "add_circle"], alterar: ["Alteração", "info", "edit"], excluir: ["Exclusão", "bad", "delete"],
+                restaurar: ["Restauração", "ok", "restore"], migracao: ["Importação da planilha", "neutro", "upload_file"] };
+const ROT = { data: "Data", bandeira: "Bandeira", cartao: "Cartão", natureza: "Natureza", descricao: "Descrição", valor: "Valor", depto: "Departamento", status: "Status", obs: "Observação" };
+const fmtCampo = (k, v) => k === "valor" ? brl(v) : k === "data" ? (v ? v.split("-").reverse().join("/") : "") : String(v ?? "");
+function resumoReg(x) { return x ? `${fmtCampo("data", x.data)} · cartão ${esc(x.cartao)} · ${esc(x.descricao)} · ${brl(x.valor)}` : ""; }
+function itemHist(h) {
+  const a = ACOES[h.acao] || [h.acao, "neutro", "info"];
+  let det = "";
+  if (h.acao === "alterar" && h.campos) det = h.campos.map(k => `<div class="dif">${ROT[k] || k}: ${esc(fmtCampo(k, h.antes[k])) || "—"} → <b>${esc(fmtCampo(k, h.depois[k])) || "—"}</b></div>`).join("");
+  else if (h.antes || h.depois) det = `<div class="dif">${resumoReg(h.depois || h.antes)}</div>`;
+  const podeRest = CRUD.pode && h.acao === "excluir" && !h.restauradoEm;
+  return `<li><div class="top"><span class="portal-chip ${a[1]}"><span class="material-symbols-outlined">${a[2]}</span>${a[0]}</span>
+      ${h.id ? `<b>${esc(h.id)}</b>` : ""}<span class="q">${esc(fmtQuando(h.em))} · ${esc(quem(h.por))}</span>
+      ${podeRest ? `<button type="button" class="portal-btn" data-rest="${h.n}"><span class="material-symbols-outlined">restore</span>Restaurar</button>` : ""}
+      ${h.restauradoEm ? `<span class="portal-chip neutro">restaurado em ${esc(fmtQuando(h.restauradoEm))}</span>` : ""}</div>
+    ${det}${h.motivo ? `<div class="dif">Motivo: ${esc(h.motivo)}</div>` : ""}</li>`;
+}
+async function abrirHistorico() {
+  const d = dialogo("ct-dlg-hist", `<div class="ct-dlg-in">
+    <div class="ct-dlg-h"><div><h2>Histórico dos lançamentos</h2><div class="s">Inclusões, alterações, exclusões e restaurações feitas no Portal</div></div>
+      <button type="button" class="ct-ib" data-fechar aria-label="Fechar"><span class="material-symbols-outlined">close</span></button></div>
+    <div class="ct-dlg-b">
+      <div class="ct-hist-tools"><input type="search" class="portal-input" id="hsBusca" placeholder="Buscar ID, descrição, usuário…" style="flex:1;min-width:180px">
+        <select class="portal-sel" id="hsAcao"><option value="">Todas as ações</option>${Object.entries(ACOES).map(([k, a]) => `<option value="${k}">${a[0]}</option>`).join("")}</select></div>
+      <ul class="ct-hist" id="hsLista"><li class="muted">Carregando…</li></ul>
+    </div>
+    <div class="ct-dlg-f"><button type="button" class="portal-btn" data-fechar>Fechar</button></div></div>`);
+  let itens = [];
+  const desenha = () => {
+    const q = chaveTxt(d.querySelector("#hsBusca").value), ac = d.querySelector("#hsAcao").value;
+    const v = itens.filter(h => (!ac || h.acao === ac) && (!q || chaveTxt([h.id, h.por, h.motivo, h.antes && h.antes.descricao, h.depois && h.depois.descricao].join(" ")).includes(q)));
+    d.querySelector("#hsLista").innerHTML = v.length ? v.map(itemHist).join("") : '<li class="muted">Nenhum registro.</li>';
+    d.querySelectorAll("[data-rest]").forEach(b => b.onclick = async () => {
+      if (CRUD.ocupado || !confirmarSimples("Restaurar este lançamento na base?")) return;
+      CRUD.ocupado = true; b.disabled = true;
+      try { const r = await chamarApi("api_cartoes_restaurar", +b.dataset.rest); toast("Lançamento " + r.registro.id + " restaurado."); CRUD.destaque = r.registro.id;
+            itens = await chamarApi("api_cartoes_historico", "", 300); desenha(); await recarregar(); }
+      catch (e) { toast(e.message); b.disabled = false; } finally { CRUD.ocupado = false; }
+    });
+  };
+  d.querySelector("#hsBusca").oninput = desenha; d.querySelector("#hsAcao").onchange = desenha;
+  try { itens = await chamarApi("api_cartoes_historico", "", 300); desenha(); }
+  catch (e) { d.querySelector("#hsLista").innerHTML = `<li class="muted">${esc(e.message)}</li>`; }
 }
 
 /* ------------------------------- RENDER -------------------------------- */
@@ -656,15 +1005,17 @@ $("#lcStatus").onchange = e => { STATE.lanc.st = e.target.value; STATE.lanc.pg =
 $("#lcTam").onchange = e => { STATE.lanc.ps = +e.target.value; STATE.lanc.pg = 1; renderLanc(); };
 $("#lcAnt").onclick = () => { STATE.lanc.pg--; renderLanc(); };
 $("#lcProx").onclick = () => { STATE.lanc.pg++; renderLanc(); };
+$("#lcNovo").onclick = () => abrirForm(null);
+$("#lcHist").onclick = () => abrirHistorico();
 
 document.addEventListener("portal:tema", () => { if (STATE.rows.length) renderCharts(STATE.filtered); });
 /* Ao voltar para a aba, confere se há dado novo (sem recarregar se nada mudou). */
 document.addEventListener("visibilitychange", () => { if (!document.hidden && STATE.auto) refresh(false); });
 
 (function boot() {
-  setAuto(lsGet("dashAuto") !== "0");
+  setAuto(true);   // a cada 5 min confere se a base mudou (sem botão desde a v15)
   const cached = loadCache();
-  refresh(!cached).then(() => { if (cached) refresh(false); });
+  refresh(!cached).then(() => { if (cached) return refresh(false); }).then(iniciarCrud);
 })();
 </script>
 </body>

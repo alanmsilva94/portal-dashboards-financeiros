@@ -26,7 +26,7 @@ App.Config = {
   /* paleta das roscas: reserva; a paleta real vem do shell (--graf-1 a --graf-8).
      Validada para contraste e daltonismo; a ordem é fixa — cada categoria
      mantém a mesma cor quando os filtros mudam. O tema (shell) tem prioridade. */
-  paleta: ["#0051D5", "#003594", "#316BF3", "#60A5FA", "#93C5FD", "#0EA5E9", "#6366F1", "#94A3B8"],
+  paleta: ["#0051D5", "#C77C02", "#006E62", "#CF4F8D", "#4FA3E8", "#A63F0A"],
 
   /* ---------------------------------------------------------- colunas
      Apelidos EXTRA de cabeçalho, para quando a planilha usar um nome que o
@@ -42,6 +42,7 @@ App.Config = {
     valor: [],
     status: [],
     data: [],
+    hora: [],
     pdv: [],
     igreja_id: [],
   },
@@ -60,13 +61,26 @@ App.Config = {
     rotuloPix: "Pix",
     /* rótulo único para PDV sem localidade identificável */
     semLocalidade: "Sem localidade",
+
+    /* Períodos do dia, derivados da HORA CHEIA (0-23) da transação.
+       Cada período vai do seu `inicio` até a hora anterior ao início do próximo; o último
+       atravessa a meia-noite até o início do primeiro (Noite = 18h às 4h59).
+       Para mudar os limites basta editar `inicio` (hora cheia) — não é preciso reconverter os JSON.
+       Para um 4º período (ex.: Madrugada), acrescente { nome: "Madrugada", inicio: 0 } e ajuste os outros. */
+    periodos: [
+      { nome: "Manhã", inicio: 5 },
+      { nome: "Tarde", inicio: 12 },
+      { nome: "Noite", inicio: 18 },
+    ],
+    /* transações sem hora (vazia ou inválida no arquivo de origem) */
+    semHorario: "Sem horário",
   },
 
   /* aviso no log quando o cubo agregado passar deste número de linhas */
   limiteLinhasCubo: 250000,
 
   /* subir este número invalida bases salvas em formato antigo */
-  versaoEsquema: 1,
+  versaoEsquema: 2,
 };
 
 /* ===== js/utils/texto.js ===== */

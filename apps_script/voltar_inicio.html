@@ -1,0 +1,14 @@
+<!-- Botão "Voltar ao início". Colocar dentro do menu lateral de cada dashboard
+     com a diretiva include e o nome voltar_inicio.
+     Herda a cor do menu (currentColor); ajuste só as variáveis --portal-* se precisar. -->
+<style>
+  .portal-voltar{display:flex;align-items:center;gap:10px;box-sizing:border-box;width:100%;margin:8px 0;padding:10px 14px;
+    border:1px solid var(--portal-voltar-borda,rgba(255,255,255,.28));border-radius:10px;background:var(--portal-voltar-fundo,rgba(255,255,255,.08));
+    color:var(--portal-voltar-cor,inherit);font:600 14px/1.2 inherit;font-family:inherit;text-decoration:none;cursor:pointer;text-align:left}
+  .portal-voltar:hover{background:var(--portal-voltar-hover,rgba(255,255,255,.18))}
+  .portal-voltar svg{width:18px;height:18px;flex:none;stroke:currentColor;fill:none;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+</style>
+<a class="portal-voltar" href="<?= APP_URL ?>?p=home" target="_top" title="Voltar à página inicial e escolher outro dashboard">
+  <svg viewBox="0 0 24 24"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg>
+  <span>Início · outros dashboards</span>
+</a>

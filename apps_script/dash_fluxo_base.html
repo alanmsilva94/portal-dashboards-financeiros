@@ -130,11 +130,20 @@
     return indices;
   }
 
-  /* Linhas da primeira aba de um workbook SheetJS (vindo de PORTAL.carregar). */
-  function linhasDaPlanilha(wb, nomeArquivo) {
-    var ws = wb && wb.Sheets && wb.Sheets[wb.SheetNames[0]];
-    if (!ws) throw new Error('O arquivo da base "' + nomeArquivo + '" está vazio.');
-    var linhas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, blankrows: false });
+  /* Linhas da primeira aba de um item de PORTAL.carregar. Lê as linhas direto (PORTAL.linhas, mesmo resultado
+     de sheet_to_json com header:1) sem montar a planilha SheetJS; um workbook comum também é aceito. */
+  function linhasDaPlanilha(fonte, nomeArquivo) {
+    var linhas;
+    if (fonte && fonte.abas && global.PORTAL && global.PORTAL.linhas) {
+      var aba = fonte.abas[Object.keys(fonte.abas)[0]];
+      if (!aba) throw new Error('O arquivo da base "' + nomeArquivo + '" está vazio.');
+      linhas = global.PORTAL.linhas(aba, fonte.cellDates !== false);
+    } else {
+      var wb = fonte && fonte.Sheets ? fonte : fonte && fonte.workbook;
+      var ws = wb && wb.Sheets && wb.Sheets[wb.SheetNames[0]];
+      if (!ws) throw new Error('O arquivo da base "' + nomeArquivo + '" está vazio.');
+      linhas = XLSX.utils.sheet_to_json(ws, { header: 1, raw: true, blankrows: false });
+    }
     if (!linhas.length) throw new Error('O arquivo da base "' + nomeArquivo + '" está vazio.');
     return linhas;
   }
@@ -696,17 +705,17 @@
       var alvo = escolhidos[i], dados;
       try {
         dados = (alvo.tipo === 'entradas')
-          ? lerEntradas(alvo.workbook, alvo.nome)
-          : lerSaidas(alvo.workbook, alvo.nome);
+          ? lerEntradas(alvo.fonte, alvo.nome)
+          : lerSaidas(alvo.fonte, alvo.nome);
       } catch (e) {
         // Nome fora do padrao + colunas erradas: provavelmente nao e planilha
         // da base (ex.: "Relatorio 2025.xlsx"). Pula e avisa.
         if (alvo.exato) throw e;
         avisos.push('"' + alvo.nome + '" foi ignorado: ' + e.message);
-        alvo.workbook = null;
+        alvo.fonte = null;
         return pausa().then(function () { return passo(i + 1); });
       }
-      alvo.workbook = null;              // libera a memoria da planilha
+      alvo.fonte = null;                 // libera a memoria da planilha
       dados.tipo = alvo.tipo;
       dados.ano = alvo.ano;
       lidos[alvo.nome] = dados;
@@ -794,7 +803,7 @@
       var achados = res.itens.map(function (it) {
         var c = classificarRelPath(it.relPath);
         return { nome: it.relPath, tipo: c.tipo, ano: c.ano, exato: c.exato,
-                 modificado: (it.mtime || 0) * 1000, workbook: it.workbook };
+                 modificado: (it.mtime || 0) * 1000, fonte: it };
       });
       var escolhidos = escolherArquivos(achados, ignorados, avisos);
       var gerado = null;

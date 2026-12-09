@@ -34,7 +34,7 @@
       document.addEventListener("portal:tema", () => {
         V.GraficoView.lerTokens();
         if (!this.ultimo) return;
-        ["receita", "localidade", "estado"].forEach((p) => this.sujas.add(p));
+        ["receita", "localidade", "estado", "periodo"].forEach((p) => this.sujas.add(p));
         this.renderPaginaAtual();
       });
 
@@ -81,7 +81,7 @@
     atualizar() {
       if (!this.painel.temDados) return;
       this.ultimo = this.painel.agregar(this.filtro);
-      ["receita", "localidade", "estado"].forEach((p) => this.sujas.add(p));
+      ["receita", "localidade", "estado", "periodo"].forEach((p) => this.sujas.add(p));
       this.renderPaginaAtual();
 
       V.FiltroView.atualizar(this.filtro);
@@ -95,6 +95,7 @@
       const D = this.painel.dic;
       if (p === "receita") V.ReceitaView.render(this.ultimo, D);
       else if (p === "localidade") V.LocalidadeView.render(this.ultimo, D);
+      else if (p === "periodo") V.PeriodoView.render(this.painel.consultaPeriodo(this.ultimo), this.ultimo, D);
       else V.EstadoView.render(this.painel.consultaEstados(this.ultimo, this.filtro.tabela));
       this.sujas.delete(p);
       V.GraficoView.redimensionar();
@@ -187,6 +188,10 @@
   const V = App.views;
   const FMT = App.utils.formato;
   const CHAVE = "maquinas";
+  /* Cubo guardado no navegador (PORTAL.guardar): ao reabrir o painel sem dado novo, ele é desenhado direto,
+     sem ler as planilhas nem montar o cubo de novo. Aumente CUBO_VERSAO sempre que mudar a leitura
+     (PlanilhaModel), a montagem (CuboModel) ou as regras do config: o cubo antigo é descartado. */
+  const CUBO_VERSAO = 1;
   const dois = (n) => String(n).padStart(2, "0");
   /* dd/mm/aaaa hh:mm */
   const dataHoraCurta = (d) =>
@@ -230,6 +235,39 @@
 
       try {
         if (typeof PORTAL === "undefined" || !PORTAL.carregar) throw new Error("Biblioteca de dados (portal_dados) não carregada.");
+
+        /* 1ª carga da página: tenta o cubo guardado, se ele foi montado sobre a mesma versão dos dados */
+        if (!manual && !temDados && !this.tentouGuardado && PORTAL.lerGuardado && PORTAL.versaoGuardada) {
+          this.tentouGuardado = true;
+          const [g, versao] = await Promise.all([
+            PORTAL.lerGuardado(CHAVE, "cubo").catch(() => null),
+            PORTAL.versaoGuardada(CHAVE).catch(() => null),
+          ]);
+          if (g && g.versao === CUBO_VERSAO && versao && g.geradoEm === versao && M.CuboModel.valido(g.cubo)) {
+            etapa = "Montando as análises";
+            pintar();
+            await new Promise((r) => setTimeout(r, 0));
+            const cubo = g.cubo;
+            if (App.Config && App.Config.paleta) cubo.paleta = App.Config.paleta;
+            this.dashboard.carregar(cubo);
+            V.LayoutView.carregando(false);
+            const gerado = g.geradoEm ? new Date(g.geradoEm) : null;
+            if (window.PORTAL_SHELL) {
+              PORTAL_SHELL.setStatus({
+                fonte: `Fonte: Google Drive · ${FMT.inteiro(g.planilhas || 0)} planilhas`,
+                dados: dataHoraCurta(gerado && !isNaN(gerado) ? gerado : new Date()),
+              });
+            }
+            V.LayoutView.toast(`Dados de ${cubo.meta.gerado_em} carregados em ${seg()} s.`, "ok");
+            if (cubo.meta.avisos && cubo.meta.avisos.length) {
+              V.LayoutView.toast(`${cubo.meta.avisos.length} coluna(s) da planilha não foram reconhecidas — veja o aviso no topo.`, "aviso");
+            }
+            App.instancia && (App.instancia.ultimaCarga = { segundos: (performance.now() - t0) / 1000, geradoEm: g.geradoEm, guardado: true });
+            PORTAL.conferir(CHAVE, g.geradoEm);   /* dado novo no Drive: aparece o aviso "Atualizar" */
+            return;
+          }
+        }
+
         const resultado = await PORTAL.carregar(CHAVE, {
           cellDates: true,
           onProgress: (feitos, total) => {
@@ -248,6 +286,9 @@
         cubo.meta.gerado_em = rotuloGerado;
         cubo.meta.fonte = `Drive · dados de ${rotuloGerado}`;
 
+        if (PORTAL.guardar && resultado.geradoEm) {
+          PORTAL.guardar(CHAVE, "cubo", { versao: CUBO_VERSAO, geradoEm: resultado.geradoEm, planilhas: resultado.itens.length, cubo: cubo });
+        }
         this.dashboard.carregar(cubo);
         V.LayoutView.carregando(false);
         if (window.PORTAL_SHELL) {

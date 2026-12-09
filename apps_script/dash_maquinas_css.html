@@ -139,4 +139,32 @@ body:not(.sem-dados) #cargaHost { display: none; }
   .portal-panel { break-inside: avoid; box-shadow: none; border: 1px solid #ccc; }
   .chart-canvas, .chart-canvas.is-alta { height: 230px; }
 }
+/* ---------- mapa por estado (GeoChart) ---------- */
+.mapa-legenda { display: flex; flex-direction: column; align-items: flex-end; gap: 4px; font-size: 11.5px; color: var(--on-variant); }
+.mapa-legenda .faixa { display: flex; align-items: center; gap: 8px; font-variant-numeric: tabular-nums; }
+.mapa-legenda .grad { display: inline-block; width: 160px; height: 10px; border-radius: 5px; }
+.mapa-legenda .itens { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: flex-end; align-items: center; }
+.mapa-legenda .sw { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 4px; vertical-align: -2px; }
+.mapa-legenda .nota { opacity: .8; }
+.mapa-caixa { margin: 0 auto; }
+.mapa-corpo { position: relative; }
+#gEstados { overflow: hidden; }
+#gEstados.is-zoom { cursor: grab; touch-action: none; }
+#gEstados.is-arrastando { cursor: grabbing; user-select: none; }
+.mapa-zoom { position: absolute; top: 8px; left: 8px; z-index: 3; display: flex; flex-direction: column; background: var(--lowest); border: 1px solid var(--outline-variant); border-radius: 8px; overflow: hidden; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+.mapa-zoom button { width: 32px; height: 32px; border: 0; background: transparent; color: var(--on-surface); font: 600 17px/1 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; cursor: pointer; }
+.mapa-zoom button + button { border-top: 1px solid var(--outline-variant); }
+.mapa-zoom button:hover:not(:disabled) { background: var(--low); }
+.mapa-zoom button:focus-visible { outline: 2px solid var(--primary); outline-offset: -2px; }
+.mapa-zoom button:disabled { opacity: .35; cursor: default; }
+.mapa-nao-mapeados { margin: 8px 0 0; font-size: 12px; }
+#gEstados .google-visualization-tooltip, .google-visualization-tooltip:has(.mapa-tt) { border: 0 !important; padding: 0 !important; background: transparent !important; width: auto !important; height: auto !important; box-shadow: 0 6px 20px rgba(0,0,0,.25); border-radius: 8px; overflow: hidden; }
+.google-visualization-tooltip:has(.mapa-tt) .google-visualization-tooltip-item-list,
+.google-visualization-tooltip:has(.mapa-tt) .google-visualization-tooltip-item { margin: 0 !important; padding: 0 !important; list-style: none !important; background: transparent !important; }
+.mapa-tt { padding: 8px 11px; border-radius: 8px; font: 12.5px/1.55 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; white-space: nowrap; }
+@media (max-width: 760px) { .mapa-legenda { align-items: flex-start; } .mapa-legenda .itens { justify-content: flex-start; } }
+/* Movimento por Período: espaço entre KPIs, nota e gráficos */
+#periodoConteudo { display: flex; flex-direction: column; gap: 24px; }
+#periodoConteudo[hidden] { display: none; }
+#periodoNota:empty { display: none; }
 </style>

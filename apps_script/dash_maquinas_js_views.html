@@ -20,6 +20,7 @@
   const { pct } = App.utils.formato;
 
   const CONFIG_PLOTLY = {
+    displayModeBar: false, /* sem a barra de zoom/PNG no canto: só o tooltip ao passar o mouse */
     displaylogo: false,
     responsive: true,
     scrollZoom: false,
@@ -28,7 +29,7 @@
     toImageButtonOptions: { format: "png", filename: "dashboard-maquinas", scale: 2 },
   };
 
-  const MAX_FATIAS = 8;
+  const MAX_FATIAS = 7;
   const NEUTROS = new Set(["Não informado", "Sem cadastro", "Outros"]);
 
   /* cores vêm do shell (PORTAL_SHELL.cor lê as variáveis CSS do tema atual) */
@@ -64,8 +65,9 @@
         ttTxt: token("graf-tt-texto", "#DBE4F5"),
       };
       G.FONTE = 'Inter, system-ui, -apple-system, "Segoe UI", sans-serif';
-      const css = Array.from({ length: MAX_FATIAS }, (_, i) => token(`graf-${i + 1}`, ""));
-      G.paleta = css.every(Boolean) ? css : App.Config.paleta.slice(0, MAX_FATIAS);
+      const css = Array.from({ length: MAX_FATIAS - 1 }, (_, i) => token(`graf-cat-${i + 1}`, ""));
+      G.paleta = css.every(Boolean) ? css : App.Config.paleta.slice(0, MAX_FATIAS - 1);
+      G.COR.neutra = token("graf-cat-outros", G.COR.neutra);
     },
 
     /* "#0051D5" + 0.12 -> "rgba(0,81,213,0.12)" (preenchimento de área) */
@@ -84,7 +86,7 @@
       if (NEUTROS.has(rotulo)) return G.COR.neutra;
       const coloridos = dicionario.filter((d) => !NEUTROS.has(d) && d !== App.Config.regras.semLocalidade);
       const i = coloridos.indexOf(rotulo);
-      return i >= 0 && i < MAX_FATIAS ? G.paleta[i] : G.COR.neutra;
+      return i >= 0 && i < G.paleta.length ? G.paleta[i] : G.COR.neutra;
     },
 
     /* ranking para rosca: até 8 categorias; acima disso as menores viram "Outros".
@@ -99,11 +101,11 @@
       }
       const semLocal = App.Config.regras.semLocalidade;
       const coloridos = dicionario.filter((d) => !NEUTROS.has(d) && d !== semLocal).length;
-      const porPosicao = coloridos > MAX_FATIAS;
+      const porPosicao = coloridos > G.paleta.length;
       let n = 0;
       const cores = rotulos.map((rot) => {
         if (!porPosicao || NEUTROS.has(rot) || rot === semLocal) return G.corDe(rot, dicionario);
-        return G.paleta[n++ % MAX_FATIAS];
+        return G.paleta[n++ % G.paleta.length];
       });
       return { rotulos, valores: vals, cores };
     },
@@ -202,6 +204,13 @@
     desenhar(id, dados, layout) {
       const alvo = document.getElementById(id);
       if (!alvo) return;
+      /* gráficos só de leitura: sem zoom/arrastar (cursor em cruz) e sem a linha vertical do hover */
+      if (layout) {
+        layout.dragmode = false;
+        Object.keys(layout).forEach((k) => {
+          if (/^[xy]axis\d*$/.test(k) && layout[k]) layout[k] = Object.assign({}, layout[k], { fixedrange: true, showspikes: false });
+        });
+      }
 
       const vazio =
         !dados || !dados.length || dados.every((t) => (t.values ? !t.values.length : !t.x || !t.x.length));
@@ -237,6 +246,8 @@
       document
         .querySelectorAll("[data-pagina]:not([hidden]) .chart-canvas, [data-pagina]:not([hidden]) .mini-rosca-canvas")
         .forEach((c) => G.desenhados.has(c.id) && Plotly.Plots.resize(c));
+      /* o GeoChart não é Plotly: redesenha no tamanho novo */
+      if (App.views.MapaEstadosView) App.views.MapaEstadosView.redimensionar();
     },
 
     /* legenda HTML ao lado da rosca */
@@ -722,7 +733,7 @@
     render(r, D) {
       const C = G.COR;
       const ticket = r.qtdAprovada ? r.receita / r.qtdAprovada : 0;
-      const parque = r.pdvsFiltrados.length;
+      const parque = (r.pdvsParque || r.pdvsFiltrados).length;
 
       /* séries mensais (também alimentam os mini gráficos dos KPIs) */
       const meses = [], qtds = [], aprovadas = [], receitas = [], tickets = [];
@@ -956,7 +967,7 @@
 
     render(r, D) {
       const C = G.COR;
-      const parque = r.pdvsFiltrados.length;
+      const parque = (r.pdvsParque || r.pdvsFiltrados).length;
 
       G.kpi("kpiQtdPdv", inteiro(parque), `${inteiro(r.pdvsAtivos)} com movimento no período`);
       G.proporcao("kpiQtdPdvExtra", parque ? (r.pdvsAtivos / parque) * 100 : 0,
@@ -1093,6 +1104,382 @@
   };
 })(window.App);
 
+/* ===== js/views/MapaEstadosView.js ===== */
+/* =========================================================================
+   views/MapaEstadosView.js — mapa coroplético "Receita por estado" (Google GeoChart)
+
+   Substitui o gráfico de colunas da página "Consulta por Estado". Usa a MESMA
+   entrada do gráfico antigo: c.porReceita de PainelModel.consultaEstados(),
+   ou seja, a mesma medida (receita aprovada) e os mesmos filtros. A linha
+   "Sem localidade" continua fora (como já era no gráfico de colunas).
+
+   Escala de cor: troque ESCALA_MAPA abaixo.
+     "log"     -> cor pelo log10 da receita (RECOMENDADA: a receita é muito
+                  concentrada em SP; na escala linear quase todo o mapa fica claro)
+     "linear"  -> cor proporcional à receita
+     "quantil" -> QTD_FAIXAS faixas com a mesma quantidade de estados
+   O tooltip e a legenda mostram sempre o valor REAL em R$.
+   ========================================================================= */
+
+(function (App) {
+  "use strict";
+
+  const G = App.views.GraficoView;
+  const { esc } = App.utils.texto;
+  const { inteiro, pct } = App.utils.formato;
+
+  /* ---------------------------------------------------- configuração */
+  const ESCALA_MAPA = "log";        /* "log" | "linear" | "quantil" */
+  const QTD_FAIXAS = 5;             /* só para "quantil" */
+  const COR_MIN = "#DCE7FB";        /* menor receita: mais clara */
+  const COR_MAX = "#0A2C73";        /* maior receita: mais escura */
+  const COR_SEM_RECEITA = "#B8C0CC"; /* estado sem receita no filtro */
+  const ID = "gEstados";
+
+  const BRL = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+
+  /* ---------------------------------------------------- UF -> BR-XX */
+  const UFS = [
+    ["AC", "Acre"], ["AL", "Alagoas"], ["AP", "Amapá"], ["AM", "Amazonas"], ["BA", "Bahia"],
+    ["CE", "Ceará"], ["DF", "Distrito Federal"], ["ES", "Espírito Santo"], ["GO", "Goiás"],
+    ["MA", "Maranhão"], ["MT", "Mato Grosso"], ["MS", "Mato Grosso do Sul"], ["MG", "Minas Gerais"],
+    ["PA", "Pará"], ["PB", "Paraíba"], ["PR", "Paraná"], ["PE", "Pernambuco"], ["PI", "Piauí"],
+    ["RJ", "Rio de Janeiro"], ["RN", "Rio Grande do Norte"], ["RS", "Rio Grande do Sul"],
+    ["RO", "Rondônia"], ["RR", "Roraima"], ["SC", "Santa Catarina"], ["SP", "São Paulo"],
+    ["SE", "Sergipe"], ["TO", "Tocantins"],
+  ];
+
+  /* "  Pará " / "PARA" / "pa" / "BR-PA" -> mesma chave */
+  const normalizar = (v) =>
+    String(v == null ? "" : v)
+      .normalize("NFD").replace(/[̀-ͯ]/g, "")
+      .toUpperCase().replace(/[^A-Z]+/g, " ").trim();
+
+  const PARA_CODIGO = {};
+  const NOME_DO_CODIGO = {};
+  UFS.forEach(([sigla, nome]) => {
+    const cod = "BR-" + sigla;
+    PARA_CODIGO[sigla] = cod;
+    PARA_CODIGO["BR " + sigla] = cod;
+    PARA_CODIGO[normalizar(nome)] = cod;
+    NOME_DO_CODIGO[cod] = nome;
+  });
+  const paraCodigo = (valor) => PARA_CODIGO[normalizar(valor)] || null;
+
+  /* ---------------------------------------------------- cores */
+  function misturar(a, b, t) {
+    const p = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+    const x = p(a), y = p(b);
+    return "#" + x.map((v, i) => Math.round(v + (y[i] - v) * t).toString(16).padStart(2, "0")).join("");
+  }
+  const degraus = (n) =>
+    Array.from({ length: n }, (_, i) => misturar(COR_MIN, COR_MAX, n === 1 ? 1 : i / (n - 1)));
+
+  /* ---------------------------------------------------- Google Charts */
+  let promessa = null;
+  let carregado = false;
+  function carregarGoogle() {
+    if (promessa) return promessa;
+    promessa = new Promise((ok, falha) => {
+      if (!window.google || !google.charts) {
+        falha(new Error("loader.js do Google Charts não carregou"));
+        return;
+      }
+      google.charts.load("current", { packages: ["geochart"], language: "pt-BR" });
+      google.charts.setOnLoadCallback(() => { carregado = true; ok(); });
+    });
+    return promessa;
+  }
+
+  let grafico = null;
+  let caixa = null;        /* div interna onde o GeoChart desenha */
+  let atual = null;        /* último resultado de preparar() */
+  let tamanho = "";        /* "LxA" do último desenho, para o resize */
+  const NIVEIS_ZOOM = [1, 1.5, 2, 3, 4];
+  let nivelZoom = 0;       /* índice em NIVEIS_ZOOM */
+  const fatorZoom = () => NIVEIS_ZOOM[nivelZoom];
+
+  const el = (id) => document.getElementById(id);
+
+  /* ---------------------------------------------------- dados */
+  function preparar(c) {
+    const totalReceita = c.totais.receita || 0;   /* mesmo total do % do gráfico antigo */
+    const porCodigo = new Map();
+    const naoMapeados = [];
+
+    c.porReceita.forEach((l) => {
+      const cod = paraCodigo(l.nome);
+      if (!cod) { naoMapeados.push(l); return; }
+      const a = porCodigo.get(cod) || { receita: 0, transacoes: 0, pdvs: 0, ticket: 0, origens: [] };
+      a.receita += l.receita;
+      a.transacoes += l.transacoes;
+      a.pdvs += l.pdvs;
+      a.ticket = l.ticket;
+      a.origens.push(l.nome);
+      porCodigo.set(cod, a);
+    });
+
+    /* as 27 UFs sempre entram na tabela do mapa */
+    const itens = UFS.map(([sigla]) => {
+      const cod = "BR-" + sigla;
+      const a = porCodigo.get(cod) || { receita: 0, transacoes: 0, pdvs: 0, ticket: 0, origens: [] };
+      return Object.assign({ cod, sigla, nome: NOME_DO_CODIGO[cod] }, a);
+    });
+
+    const positivos = itens.filter((i) => i.receita > 0).map((i) => i.receita).sort((a, b) => a - b);
+    const min = positivos[0] || 0;
+    const max = positivos[positivos.length - 1] || 0;
+
+    /* limites superiores de cada faixa (quantil) */
+    const limites = Array.from({ length: QTD_FAIXAS }, (_, k) =>
+      positivos.length ? positivos[Math.max(0, Math.ceil(((k + 1) * positivos.length) / QTD_FAIXAS) - 1)] : 0
+    );
+    const faixa = (v) => { const i = limites.findIndex((lim) => v <= lim); return i < 0 ? QTD_FAIXAS - 1 : i; };
+
+    const valorCor = (v) => {
+      if (!(v > 0)) return null;                 /* sem receita: cor de "sem dado" */
+      if (ESCALA_MAPA === "log") return Math.log10(v);
+      if (ESCALA_MAPA === "quantil") return faixa(v);
+      return v;
+    };
+
+    /* conferência: mapa + não mapeados = gráfico de colunas antigo */
+    const soma = (lista) => lista.reduce((s, x) => s + x.receita, 0);
+    const somaMapa = soma(itens);
+    const somaNaoMapeados = soma(naoMapeados);
+    const somaGrafico = soma(c.porReceita);
+
+    if (naoMapeados.length) {
+      console.warn(
+        "[MapaEstados] valor(es) de Estado sem código BR-XX (fora do mapa, listados abaixo dele):",
+        naoMapeados.map((l) => ({ valor: l.nome, receita: l.receita }))
+      );
+    }
+    if (Math.abs(somaMapa + somaNaoMapeados - somaGrafico) > 0.005) {
+      console.warn("[MapaEstados] soma divergente", { somaMapa, somaNaoMapeados, somaGrafico });
+    }
+
+    return {
+      itens, naoMapeados, totalReceita, min, max, limites, valorCor,
+      conferencia: {
+        escala: ESCALA_MAPA,
+        estadosNoMapa: itens.length,
+        estadosComReceita: positivos.length,
+        somaMapa, somaNaoMapeados, somaGraficoAntigo: somaGrafico,
+        naoMapeados: naoMapeados.map((l) => l.nome),
+      },
+      vazio: !c.porReceita.length,
+    };
+  }
+
+  /* ---------------------------------------------------- tooltip e legenda */
+  function tooltip(i, d) {
+    const C = G.COR;
+    const parte = d.totalReceita ? (i.receita / d.totalReceita) * 100 : 0;
+    const titulo = `<div style="font-weight:700;color:#fff;margin-bottom:2px">${esc(i.nome)} (${esc(i.sigla)})</div>`;
+    const linhas = [
+      `Receita: <b>${esc(BRL.format(i.receita))}</b>`,
+      `${esc(pct(parte))} do total`,
+      `Transações: ${esc(inteiro(i.transacoes))}`,
+    ];
+    if (i.origens.length === 1 && i.receita > 0) linhas.push(`Ticket médio: ${esc(BRL.format(i.ticket))}`);
+    if (i.origens.length > 1) linhas.push(`Na base como: ${esc(i.origens.join(", "))}`);
+    return `<div class="mapa-tt" style="background:${C.ttBg};color:${C.ttTxt}">${titulo}${linhas.join("<br>")}</div>`;
+  }
+
+  function legenda(d) {
+    const alvo = el("gEstadosLegenda");
+    if (!alvo) return;
+    if (d.vazio || !d.max) { alvo.innerHTML = ""; return; }
+    const semReceita = `<span class="item"><span class="sw" style="background:${COR_SEM_RECEITA}"></span>sem receita</span>`;
+
+    if (ESCALA_MAPA === "quantil") {
+      const cores = degraus(QTD_FAIXAS);
+      let de = d.min;
+      const itens = d.limites.map((ate, k) => {
+        const txt = `${BRL.format(de)} – ${BRL.format(ate)}`;
+        de = ate;
+        return `<span class="item"><span class="sw" style="background:${cores[k]}"></span>${esc(txt)}</span>`;
+      });
+      alvo.innerHTML = `<div class="itens">${itens.join("")}${semReceita}</div>
+        <div class="nota">${QTD_FAIXAS} faixas (quantis) de receita</div>`;
+      return;
+    }
+    alvo.innerHTML = `
+      <div class="faixa">
+        <span>${esc(BRL.format(d.min))}</span>
+        <i class="grad" style="background:linear-gradient(90deg, ${COR_MIN}, ${COR_MAX})"></i>
+        <span>${esc(BRL.format(d.max))}</span>
+      </div>
+      <div class="itens">${semReceita}<span class="nota">${ESCALA_MAPA === "log" ? "escala logarítmica" : "escala linear"}</span></div>`;
+  }
+
+  function avisoNaoMapeados(d) {
+    const alvo = el("gEstadosNaoMapeados");
+    if (!alvo) return;
+    alvo.hidden = !d.naoMapeados.length;
+    alvo.innerHTML = d.naoMapeados.length
+      ? `<b>Fora do mapa</b> (Estado sem sigla reconhecida): ` +
+        d.naoMapeados.map((l) => `${esc(l.nome)} — ${esc(BRL.format(l.receita))}`).join("; ")
+      : "";
+  }
+
+  /* ---------------------------------------------------- desenho */
+  function opcoes(d, largura, altura) {
+    let colorAxis;
+    if (ESCALA_MAPA === "quantil") {
+      colorAxis = { values: Array.from({ length: QTD_FAIXAS }, (_, k) => k), colors: degraus(QTD_FAIXAS) };
+    } else {
+      let lo = ESCALA_MAPA === "log" ? Math.log10(d.min || 1) : d.min;
+      let hi = ESCALA_MAPA === "log" ? Math.log10(d.max || 1) : d.max;
+      if (hi <= lo) hi = lo + 1;   /* um estado só: evita eixo de largura zero */
+      colorAxis = { minValue: lo, maxValue: hi, colors: [COR_MIN, COR_MAX] };
+    }
+    return {
+      region: "BR",
+      resolution: "provinces",
+      displayMode: "regions",
+      width: largura,
+      height: altura,
+      keepAspectRatio: true,
+      backgroundColor: "transparent",
+      datalessRegionColor: "transparent",   /* países vizinhos somem; UF sem receita usa defaultColor */
+      defaultColor: COR_SEM_RECEITA,
+      colorAxis,
+      legend: "none",                 /* legenda própria, em R$ reais */
+      tooltip: { isHtml: true, trigger: "focus", showTitle: false },
+    };
+  }
+
+  function desenhar(forcar) {
+    if (!atual || atual.vazio || !carregado) return;
+    const alvo = el(ID);
+    if (!alvo || !alvo.offsetWidth) return;           /* página escondida */
+    /* o GeoChart desenha numa div interna do mesmo tamanho do gráfico antigo */
+    const altura = alvo.clientHeight;
+    const largura = alvo.clientWidth;
+    if (!caixa || !alvo.contains(caixa)) {
+      alvo.innerHTML = "";
+      caixa = document.createElement("div");
+      caixa.className = "mapa-caixa";
+      alvo.appendChild(caixa);
+      grafico = null;
+    }
+    ligarArraste(alvo);
+    alvo.classList.toggle("is-zoom", fatorZoom() > 1);
+    const larguraMapa = Math.round(largura * fatorZoom());
+    const alturaMapa = Math.round(altura * fatorZoom());
+    caixa.style.width = larguraMapa + "px";
+    caixa.style.height = alturaMapa + "px";
+    const chave = larguraMapa + "x" + alturaMapa;
+    if (!forcar && chave === tamanho) return;
+    tamanho = chave;
+
+    const dt = new google.visualization.DataTable();
+    dt.addColumn("string", "Estado");
+    dt.addColumn("number", "Receita");
+    dt.addColumn({ type: "string", role: "tooltip", p: { html: true } });
+    dt.addRows(atual.itens.map((i) => [{ v: i.cod, f: i.nome }, atual.valorCor(i.receita), tooltip(i, atual)]));
+
+    if (!grafico) grafico = new google.visualization.GeoChart(caixa);
+    grafico.draw(dt, opcoes(atual, larguraMapa, alturaMapa));
+  }
+
+  /* ---------------------------------------------------- zoom e arraste */
+  function botoesZoom() {
+    document.querySelectorAll(".mapa-zoom [data-zoom]").forEach((b) => {
+      const tipo = b.getAttribute("data-zoom");
+      b.disabled = tipo === "in" ? nivelZoom >= NIVEIS_ZOOM.length - 1 : nivelZoom === 0;
+    });
+  }
+
+  function aplicarZoom(novoNivel) {
+    novoNivel = Math.max(0, Math.min(NIVEIS_ZOOM.length - 1, novoNivel));
+    if (novoNivel === nivelZoom) return;
+    const alvo = el(ID);
+    let cx = 0.5, cy = 0.5;   /* mantém o mesmo ponto no centro da tela */
+    if (alvo && caixa && caixa.offsetWidth) {
+      cx = (alvo.scrollLeft + alvo.clientWidth / 2) / caixa.offsetWidth;
+      cy = (alvo.scrollTop + alvo.clientHeight / 2) / caixa.offsetHeight;
+    }
+    nivelZoom = novoNivel;
+    botoesZoom();
+    desenhar(true);
+    if (alvo && caixa) {
+      alvo.scrollLeft = cx * caixa.offsetWidth - alvo.clientWidth / 2;
+      alvo.scrollTop = cy * caixa.offsetHeight - alvo.clientHeight / 2;
+    }
+  }
+
+  /* com zoom, arrastar o mapa (mouse ou toque) move a área visível */
+  function ligarArraste(alvo) {
+    if (alvo.dataset.arraste) return;
+    alvo.dataset.arraste = "1";
+    let ini = null;
+    alvo.addEventListener("pointerdown", (e) => {
+      if (fatorZoom() <= 1 || e.button !== 0) return;
+      ini = { x: e.clientX, y: e.clientY, l: alvo.scrollLeft, t: alvo.scrollTop, id: e.pointerId, moveu: false };
+    });
+    alvo.addEventListener("pointermove", (e) => {
+      if (!ini) return;
+      const dx = e.clientX - ini.x, dy = e.clientY - ini.y;
+      if (!ini.moveu && Math.abs(dx) + Math.abs(dy) < 4) return;
+      if (!ini.moveu) {
+        ini.moveu = true;
+        try { alvo.setPointerCapture(ini.id); } catch (_) { /* ponteiro já liberado */ }
+        alvo.classList.add("is-arrastando");
+      }
+      alvo.scrollLeft = ini.l - dx;
+      alvo.scrollTop = ini.t - dy;
+    });
+    const fim = () => { if (!ini) return; ini = null; alvo.classList.remove("is-arrastando"); };
+    alvo.addEventListener("pointerup", fim);
+    alvo.addEventListener("pointercancel", fim);
+  }
+
+  document.addEventListener("click", (e) => {
+    const b = e.target.closest && e.target.closest(".mapa-zoom [data-zoom]");
+    if (!b || b.disabled) return;
+    const tipo = b.getAttribute("data-zoom");
+    aplicarZoom(tipo === "in" ? nivelZoom + 1 : tipo === "out" ? nivelZoom - 1 : 0);
+  });
+
+  App.views.MapaEstadosView = {
+    /* c = PainelModel.consultaEstados(...) — a mesma entrada do gráfico antigo */
+    render(c) {
+      const alvo = el(ID);
+      if (!alvo) return;
+      atual = preparar(c);
+      legenda(atual);
+      avisoNaoMapeados(atual);
+      G.marcarVazio(alvo, atual.vazio);
+      if (atual.vazio) {
+        if (grafico) grafico.clearChart();
+        tamanho = "";
+        return;
+      }
+      carregarGoogle()
+        .then(() => desenhar(true))
+        .catch((e) => {
+          alvo.innerHTML = '<p class="chart-empty">Não foi possível carregar o mapa (Google Charts).</p>';
+          console.error("[MapaEstados]", e);
+        });
+    },
+
+    /* chamado pelo GraficoView.redimensionar (resize da janela e troca de página) */
+    redimensionar() {
+      desenhar(false);
+    },
+
+    /* no console do iframe do app: App.views.MapaEstadosView.conferir() */
+    conferir() {
+      return atual ? atual.conferencia : null;
+    },
+
+    paraCodigo,
+  };
+})(window.App);
+
 /* ===== js/views/EstadoView.js ===== */
 /* =========================================================================
    views/EstadoView.js — Página 3: Consulta por Estado (gráfico + tabela dinâmica)
@@ -1198,7 +1585,6 @@
     },
 
     render(c) {
-      const C = G.COR;
       const t = c.totais;
 
       G.kpi("kpiEstados", inteiro(c.qtdEstados),
@@ -1212,31 +1598,8 @@
       G.kpi("kpiReceitaMediaEstado", moedaCurta(c.qtdComReceita ? t.receita / c.qtdComReceita : 0),
         `entre ${inteiro(c.qtdComReceita)} estado(s) com receita`);
 
-      /* só estados reais e uma medida só: transações, PDVs e ticket no tooltip */
-      const nomes = c.porReceita.map((l) => l.nome);
-      G.desenhar(
-        "gEstados",
-        [{
-          type: "bar",
-          name: "Receita",
-          x: nomes,
-          y: c.porReceita.map((l) => l.receita),
-          marker: { color: C.primaria },
-          customdata: c.porReceita.map((l) => [
-            UF.nome(l.nome) || l.nome, inteiro(l.transacoes), inteiro(l.pdvs), moeda(l.ticket),
-            pct((l.receita / (t.receita || 1)) * 100),
-          ]),
-          hovertemplate:
-            "<b>%{customdata[0]}</b><br>Receita: R$ %{y:,.2f} (%{customdata[4]})" +
-            "<br>Transações: %{customdata[1]}<br>PDVs: %{customdata[2]}<br>Ticket médio: %{customdata[3]}<extra></extra>",
-        }],
-        G.layoutBase({
-          margin: { l: 64, r: 16, t: 10, b: 44 },
-          yaxis: G.eixoValor({ tickprefix: "R$ " }),
-          xaxis: G.eixoCategoria({ tickangle: G.angulo(nomes) }),
-          bargap: 0.45,
-        })
-      );
+      /* só estados reais e uma medida só: mapa coroplético (MapaEstadosView) */
+      App.views.MapaEstadosView.render(c);
 
       this.renderTabela(c);
     },
@@ -1284,6 +1647,206 @@
           th.removeAttribute("aria-sort");
         }
       });
+    },
+  };
+})(window.App);
+
+/* ===== js/views/PeriodoView.js ===== */
+/* =========================================================================
+   views/PeriodoView.js — Página 4: Movimento por Período do dia
+
+   Recebe o resultado de PainelModel.consultaPeriodo() (que usa a regra de
+   App.Config.regras.periodos). Os períodos, as cores e os KPIs são montados a
+   partir da lista de períodos: acrescentar um período em config.js basta.
+   ========================================================================= */
+
+(function (App) {
+  "use strict";
+
+  const G = App.views.GraficoView;
+  const { esc } = App.utils.texto;
+  const { moeda, moedaCurta, inteiro, pct } = App.utils.formato;
+  const el = (id) => document.getElementById(id);
+
+  const MOEDA_TT = "R$ %{y:,.2f}";
+
+  /* cor por período: pela posição na regra (estável ao filtrar); "Sem horário" é neutro */
+  const corPeriodo = (l) => (l.semHorario ? G.COR.neutra : G.paleta[l.idx % G.paleta.length]);
+  const rotuloHora = (h) => String(h).padStart(2, "0") + "h";
+
+  App.views.PeriodoView = {
+    render(c, r, D) {
+      const temHora = c.temHora;
+      const conteudo = el("periodoConteudo");
+      const aviso = el("periodoSemHora");
+      if (conteudo) conteudo.hidden = !temHora;
+      if (aviso) aviso.hidden = temHora;
+      if (!temHora) {
+        ["gPeriodoReceita", "gPeriodoQtd", "gPeriodoHora", "gPeriodoMes", "gPeriodoCanal", "gPeriodoMaquinas", "gPeriodoRegiao"]
+          .forEach(G.apagar);
+        return;
+      }
+
+      const C = G.COR;
+      const periodos = c.linhas; /* já sem "Sem horário" quando ele não tem transações */
+      const cor = periodos.map(corPeriodo);
+      const nomes = periodos.map((l) => l.nome);
+      const lider = c.liderReceita;
+
+      /* ------------------------------------------------ KPIs: um cartão por período */
+      const chipLider = el("periodoLider");
+      if (chipLider) {
+        chipLider.textContent = lider ? `Mais receita: ${lider.nome} (${pct(lider.pctReceita)})` : "Sem receita no filtro";
+        chipLider.classList.toggle("warn", !lider);
+        chipLider.classList.toggle("ok", !!lider);
+      }
+      const kpis = el("periodoKpis");
+      /* cards ocupam a linha inteira: 3 períodos = 3 × c4; 4 (com "Sem horário") = 4 × c3 */
+      const colKpi = periodos.length >= 4 ? "c3" : periodos.length === 2 ? "c6" : "c4";
+      if (kpis) {
+        kpis.innerHTML = periodos
+          .map((l, i) => {
+            const ehLider = lider && l.idx === lider.idx;
+            return `
+        <article class="portal-kpi ${colKpi}${ehLider ? " hero" : ""}">
+          <div class="topo-k"><span class="rotulo">${esc(l.nome)}</span>
+            <span class="ic-k"><span class="material-symbols-outlined">${
+              l.semHorario ? "help" : l.idx === 0 ? "wb_twilight" : l.idx === 1 ? "light_mode" : "dark_mode"
+            }</span></span></div>
+          <div class="valor">${esc(moedaCurta(l.receita))}</div>
+          <div class="sub">${esc(pct(l.pctReceita))} da receita · ${esc(inteiro(l.qtd))} transações (${esc(pct(l.pctQtd))})</div>
+          <div class="kpi-extra"><div class="portal-progress" role="img" aria-label="${esc(l.nome)}: ${esc(pct(l.pctReceita))} da receita">
+            <i style="width:${Math.min(100, l.pctReceita).toFixed(1)}%;background:${esc(cor[i])}"></i></div>
+            <div class="kpi-barra-legenda"><span>Ticket médio ${esc(moeda(l.ticket))}</span></div></div>
+        </article>`;
+          })
+          .join("");
+      }
+      const nota = el("periodoNota");
+      if (nota) {
+        nota.textContent = c.semHorarioQtd
+          ? `${inteiro(c.semHorarioQtd)} transações estão sem horário válido no arquivo de origem; entram nos totais, mas não em Manhã, Tarde ou Noite.`
+          : "";
+      }
+
+      /* ------------------------------------------------ rosca: receita por período */
+      const comReceita = periodos.filter((l) => l.receita > 0);
+      const tplRosca = "<b>%{label}</b><br>Receita: R$ %{value:,.2f}<br>Participação: %{percent}<extra></extra>";
+      G.desenhar("gPeriodoReceita",
+        G.rosca(comReceita.map((l) => l.nome), comReceita.map((l) => l.receita), comReceita.map(corPeriodo), tplRosca),
+        G.layoutRosca(moedaCurta(c.totalReceita), "receita"));
+      G.legenda("lgPeriodoReceita", comReceita.map((l) => l.nome), comReceita.map((l) => l.receita),
+        comReceita.map(corPeriodo), moedaCurta);
+
+      /* ------------------------------------------------ transações por período */
+      G.desenhar("gPeriodoQtd", [{
+        type: "bar", orientation: "h", y: nomes, x: periodos.map((l) => l.qtd), marker: { color: cor },
+        customdata: periodos.map((l) => [pct(l.pctQtd), moeda(l.ticket), inteiro(l.qtdAprovada)]),
+        hovertemplate: "<b>%{y}</b><br>%{x:,.0f} transações (%{customdata[0]} do total)" +
+          "<br>Aprovadas: %{customdata[2]}<br>Ticket médio: %{customdata[1]}<extra></extra>",
+      }], G.layoutBase({
+        margin: { l: 96, r: 24, t: 10, b: 40 },
+        xaxis: G.eixoValor(),
+        yaxis: G.eixoCategoria({ autorange: "reversed" }),
+        bargap: 0.45,
+      }));
+
+      /* ------------------------------------------------ receita por hora do dia */
+      const horas = [], recHora = [], qtdHora = [], corHora = [], perHora = [];
+      const painelPeriodos = App.instancia && App.instancia.painel ? App.instancia.painel : null;
+      for (let h = 0; h < 24; h++) {
+        horas.push(rotuloHora(h));
+        recHora.push(r.receitaHora[h]);
+        qtdHora.push(r.qtdHora[h]);
+        const idx = painelPeriodos ? painelPeriodos.horaPeriodo[h] : 0;
+        perHora.push(painelPeriodos ? painelPeriodos.periodos[idx] : "");
+        corHora.push(corPeriodo({ idx, semHorario: false }));
+      }
+      G.desenhar("gPeriodoHora", [{
+        type: "bar", x: horas, y: recHora, marker: { color: corHora },
+        customdata: horas.map((_, i) => [perHora[i], inteiro(qtdHora[i])]),
+        hovertemplate: "<b>%{x}</b> · %{customdata[0]}<br>Receita: " + MOEDA_TT +
+          "<br>Transações: %{customdata[1]}<extra></extra>",
+      }], G.layoutBase({
+        yaxis: G.eixoValor({ tickprefix: "R$ " }),
+        xaxis: G.eixoCategoria({ tickangle: 0, dtick: 1 }),
+        bargap: 0.25,
+      }));
+
+      /* ------------------------------------------------ período ao longo dos meses */
+      const meses = [];
+      for (let m = r.mesDe; m <= r.mesAte; m++) meses.push(D.ano_mes_rotulo[m]);
+      const nMes = c.nMes;
+      G.desenhar("gPeriodoMes", periodos.map((l, i) => {
+        const y = [];
+        for (let m = r.mesDe; m <= r.mesAte; m++) y.push(r.receitaPeriodoMes[l.idx * nMes + m]);
+        return {
+          type: "bar", name: l.nome, x: meses, y, marker: { color: cor[i], line: { color: C.card, width: 1.5 } },
+          hovertemplate: "<b>%{x}</b> · " + esc(l.nome) + "<br>Receita: " + MOEDA_TT + "<extra></extra>",
+        };
+      }), G.layoutBase({
+        barmode: "stack", showlegend: true,
+        legend: { orientation: "h", x: 0, y: 1.12, font: { size: 12, family: G.FONTE, color: C.txt2 } },
+        margin: { l: 62, r: 16, t: 30, b: 40 },
+        yaxis: G.eixoValor({ tickprefix: "R$ " }), xaxis: G.eixoCategoria(),
+        bargap: 0.45, hovermode: "x unified",
+      }));
+
+      /* ------------------------------------------------ período por canal (Pix x Cartão), em % */
+      const nCanal = D.canal.length;
+      const canais = [], idxCanais = [];
+      for (let k = 0; k < nCanal; k++) {
+        let t = 0;
+        periodos.forEach((l) => (t += r.receitaPeriodoCanal[l.idx * nCanal + k]));
+        if (t > 0) { canais.push(D.canal[k]); idxCanais.push(k); }
+      }
+      G.desenhar("gPeriodoCanal", periodos.map((l, i) => ({
+        type: "bar", name: l.nome, x: canais,
+        y: idxCanais.map((k) => r.receitaPeriodoCanal[l.idx * nCanal + k]),
+        customdata: idxCanais.map((k) => inteiro(r.qtdPeriodoCanal[l.idx * nCanal + k])),
+        marker: { color: cor[i], line: { color: C.card, width: 1.5 } },
+        hovertemplate: "<b>%{x}</b> · " + esc(l.nome) + "<br>Receita: " + MOEDA_TT +
+          "<br>Transações: %{customdata}<extra></extra>",
+      })), G.layoutBase({
+        barmode: "stack", barnorm: "percent", showlegend: true,
+        legend: { orientation: "h", x: 0, y: 1.12, font: { size: 12, family: G.FONTE, color: C.txt2 } },
+        margin: { l: 56, r: 16, t: 30, b: 40 },
+        yaxis: G.eixoValor({ ticksuffix: "%" }), xaxis: G.eixoCategoria(), bargap: 0.5,
+      }));
+
+      /* ------------------------------------------------ top máquinas, com a divisão por período */
+      const top = c.top.slice().reverse(); /* maior no topo do gráfico horizontal */
+      const nomesPdv = top.map((x) => `PDV ${x.pdv} · ${x.igreja}`);
+      G.desenhar("gPeriodoMaquinas", periodos.map((l, i) => ({
+        type: "bar", orientation: "h", name: l.nome, y: nomesPdv, x: top.map((x) => x.por[l.idx]),
+        marker: { color: cor[i], line: { color: C.card, width: 1 } },
+        hovertemplate: "<b>%{y}</b><br>" + esc(l.nome) + ": R$ %{x:,.2f}<extra></extra>",
+      })), G.layoutBase({
+        barmode: "stack", showlegend: true,
+        legend: { orientation: "h", x: 0, y: 1.1, font: { size: 12, family: G.FONTE, color: C.txt2 } },
+        margin: { l: 190, r: 16, t: 30, b: 40 },
+        xaxis: G.eixoValor({ tickprefix: "R$ " }), yaxis: G.eixoCategoria({ automargin: true }), bargap: 0.35,
+      }));
+
+      /* ------------------------------------------------ período por região, em % */
+      const nReg = D.regiao.length;
+      const regs = [], idxRegs = [];
+      for (let k = 0; k < nReg; k++) {
+        let t = 0;
+        periodos.forEach((l) => (t += r.receitaPeriodoRegiao[l.idx * nReg + k]));
+        if (t > 0) { regs.push(D.regiao[k]); idxRegs.push(k); }
+      }
+      G.desenhar("gPeriodoRegiao", periodos.map((l, i) => ({
+        type: "bar", orientation: "h", name: l.nome, y: regs,
+        x: idxRegs.map((k) => r.receitaPeriodoRegiao[l.idx * nReg + k]),
+        marker: { color: cor[i], line: { color: C.card, width: 1 } },
+        hovertemplate: "<b>%{y}</b> · " + esc(l.nome) + "<br>Receita: R$ %{x:,.2f}<extra></extra>",
+      })), G.layoutBase({
+        barmode: "stack", barnorm: "percent", showlegend: true,
+        legend: { orientation: "h", x: 0, y: 1.1, font: { size: 12, family: G.FONTE, color: C.txt2 } },
+        margin: { l: 110, r: 16, t: 30, b: 40 },
+        xaxis: G.eixoValor({ ticksuffix: "%" }), yaxis: G.eixoCategoria({ autorange: "reversed" }), bargap: 0.35,
+      }));
     },
   };
 })(window.App);

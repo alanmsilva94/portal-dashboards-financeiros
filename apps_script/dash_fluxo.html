@@ -333,7 +333,7 @@
     <div id="avisoHistVazio"></div>
 
     <div data-setor-sec="Comunicação" class="fx-sec">
-      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-3)"></i><h2 class="fx-h2">Comunicação</h2></div>
+      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-cat-3)"></i><h2 class="fx-h2">Comunicação</h2></div>
       <div id="kpi-hist-comunicacao"></div>
       <div class="g">
         <div class="portal-panel c8"><div><h3 class="t">Comunicação — gastos mensais</h3><div class="s">Barras = valor do mês · linha = tendência (média móvel de 6 meses)</div></div>
@@ -344,7 +344,7 @@
     </div>
 
     <div data-setor-sec="Obras" class="fx-sec">
-      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-1)"></i><h2 class="fx-h2">Obras</h2></div>
+      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-cat-1)"></i><h2 class="fx-h2">Obras</h2></div>
       <div id="kpi-hist-obras"></div>
       <div class="g">
         <div class="portal-panel c8"><div><h3 class="t">Obras — gastos mensais</h3><div class="s">Barras = valor do mês · linha = tendência (média móvel de 6 meses)</div></div>
@@ -355,7 +355,7 @@
     </div>
 
     <div data-setor-sec="Imóveis" class="fx-sec">
-      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-2)"></i><h2 class="fx-h2">Imóveis</h2></div>
+      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-cat-2)"></i><h2 class="fx-h2">Imóveis</h2></div>
       <div id="kpi-hist-imoveis"></div>
       <div class="g">
         <div class="portal-panel c8"><div><h3 class="t">Imóveis — gastos mensais</h3><div class="s">Barras = valor do mês · linha = tendência (média móvel de 6 meses)</div></div>
@@ -366,7 +366,7 @@
     </div>
 
     <div data-setor-sec="Audiovisual" class="fx-sec">
-      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-5)"></i><h2 class="fx-h2">Audiovisual</h2></div>
+      <div class="fx-sec-tit"><i class="fx-sq" style="background:var(--graf-cat-4)"></i><h2 class="fx-h2">Audiovisual</h2></div>
       <div id="kpi-hist-audiovisual"></div>
       <div class="g" id="rowHistAudiovisual">
         <div class="portal-panel c8"><div><h3 class="t">Audiovisual — gastos mensais</h3><div class="s">Barras = valor do mês · linha = tendência (média móvel de 6 meses)</div></div>
@@ -459,12 +459,13 @@ function janelaTxt(){
 
 /* ---------------- cores (sempre lidas das variaveis do shell; redesenhadas no evento portal:tema) ---------------- */
 /* Parametros de brilho/sombra/degrade (mesmos do tema original; so as cores vem da paleta azul/branco) */
-const FX_CLARO  = { neon:false, glowLinha:8,  glowBarra:6,  glowRosca:12, glowNeutro:'rgba(20,26,46,.12)',  sombraY:3, alfaBrilho:.30, alfaBaseBarra:.38, alfaArea:.14 };
-const FX_ESCURO = { neon:true,  glowLinha:12, glowBarra:8,  glowRosca:14, glowNeutro:'rgba(90,184,255,.35)', sombraY:0, alfaBrilho:.55, alfaBaseBarra:.28, alfaArea:.30 };
+const FX_CLARO  = { neon:false, glowLinha:0,  glowBarra:0,  glowRosca:0, glowNeutro:'rgba(20,26,46,.12)',  sombraY:0, alfaBrilho:.30, alfaBaseBarra:1, alfaArea:.14 };
+const FX_ESCURO = { neon:false, glowLinha:0,  glowBarra:0,  glowRosca:0,  glowNeutro:'rgba(90,184,255,.35)', sombraY:0, alfaBrilho:.55, alfaBaseBarra:1, alfaArea:.22 };
 function lerCores(){
   const c = n => SHELL.cor(n);
   COR.pos = c('graf-pos'); COR.neg = c('graf-neg');
   COR.g = [1,2,3,4,5,6,7,8].map(i=>c('graf-'+i));
+  COR.cat = [1,2,3,4,5,6].map(i=>c('graf-cat-'+i)); COR.catOutros = c('graf-cat-outros');
   COR.grade = c('graf-grade'); COR.texto = c('graf-texto');
   COR.card = c('lowest'); COR.ink = c('on-surface');
   COR.ttBg = c('graf-tt-bg'); COR.ttTit = c('graf-tt-titulo'); COR.ttTxt = c('graf-tt-texto');
@@ -535,7 +536,7 @@ function degradeBarra(chart, cor, negativo){
   return degrade(chart, `b${cor}${negativo?'-':'+'}`, (ctx, a)=>{
     const g = negativo ? ctx.createLinearGradient(0, a.bottom, 0, a.top) : ctx.createLinearGradient(0, a.top, 0, a.bottom);
     g.addColorStop(0, hexA(cor, 1));
-    g.addColorStop(.55, hexA(cor, t.neon ? .72 : .85));
+    g.addColorStop(.55, hexA(cor, 1));
     g.addColorStop(1, hexA(cor, t.alfaBaseBarra));
     return g;
   }) || cor;
@@ -1024,7 +1025,8 @@ function initApp(data){
   const setorUltimoMes   = data.setorUltimoMes   || null;
   const ordenarSetores = (list) => list.slice().sort((a,b)=> b.valor - a.valor);
   // 8 tons de azul; do 9o setor em diante repete o tom com transparencia
-  const corFatia = i => hexA(COR.g[i % COR.g.length], i < COR.g.length ? 1 : .55);
+  const corFatiaHex = i => i < COR.cat.length ? COR.cat[i] : COR.catOutros;
+  const corFatia = i => corFatiaHex(i);
   function corSobre(hex){
     const r=parseInt(hex.substr(1,2),16), g=parseInt(hex.substr(3,2),16), b=parseInt(hex.substr(5,2),16);
     return (0.299*r + 0.587*g + 0.114*b) > 150 ? '#0B1B44' : '#FFFFFF';
@@ -1058,7 +1060,7 @@ function initApp(data){
         tooltip:{ callbacks:{ label:(c)=> c.label+': '+fmtBRLc(c.parsed)+'  ('+(c.parsed/total*100).toFixed(1).replace('.',',')+'%)' } },
         datalabels:{
           font:{ size:12, weight:'600' },
-          color:(ctx)=> corSobre(COR.g[ctx.dataIndex % COR.g.length]),
+          color:(ctx)=> corSobre(corFatiaHex(ctx.dataIndex)),
           anchor:'center', align:'center',
           display:(ctx)=> (ctx.dataset.data[ctx.dataIndex]/total*100) >= 3.5,
           formatter:(v)=> (v/total*100).toFixed(1).replace('.',',')+'%'
@@ -1132,7 +1134,7 @@ function initApp(data){
   })();
 
   /* Cores de cada setor (so tons de azul/ciano) */
-  const COR_SETOR = { 'Obras':COR.g[0], 'Imóveis':COR.g[1], 'Comunicação':COR.g[2], 'Audiovisual':COR.g[4] };
+  const COR_SETOR = { 'Obras':COR.cat[0], 'Imóveis':COR.cat[1], 'Comunicação':COR.cat[2], 'Audiovisual':COR.cat[3] };
 
   (function evolucaoSetores(){
     const ordem = ['Obras','Imóveis','Comunicação','Audiovisual'];
@@ -1715,6 +1717,7 @@ SHELL.init({
     requestAnimationFrame(()=>{ charts.forEach(c=>{ try{ c.resize(); }catch(e){} }); if(id==='setores') rolarMensalAoFim(); });
   },
   busca:{ placeholder:'Buscar mês ou setor…', aoDigitar:(txt)=>{ F.busca = txt || ''; aplicarBusca(); } },
+  exportarNota:'As planilhas do Fluxo de Caixa ficam na base já resumidas: Entradas = total por dia; Saídas = total por dia e departamento (com a quantidade de lançamentos). Não é a planilha completa de lançamentos, que continua no seu computador.',
   exportar:[
     { rotulo:'Exportar CSV', icone:'table_chart', fn:exportarCsv },
     { rotulo:'Imprimir', icone:'print', fn:()=>window.print() }

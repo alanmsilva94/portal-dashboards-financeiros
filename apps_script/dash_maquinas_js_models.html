@@ -52,6 +52,13 @@
     numero_serie: ["N de serie", "Numero de serie", "Serie", "Serial"],
     modelo: ["Modelo"],
     igreja_id: ["ID_Igreja", "ID Igreja", "IdIgreja", "ID"],
+    /* vem do ERP: Ativa / Estoque / Substituída / Baixada / PDV anterior. Só "Ativa" conta como máquina do parque;
+       as demais ficam para ligar o faturamento antigo do PDV à igreja. Ausente (base antiga) = Ativa. */
+    situacao: ["Situacao", "Situação"],
+    /* vêm do ERP (aaaa-mm; vazio = sem limite): PDV que mudou de máquina ou de igreja tem uma linha por período,
+       e cada mês de transação vai para a linha do período. Ausentes (base antiga) = uma linha só por PDV. */
+    desde: ["Desde"],
+    ate: ["Ate", "Até"],
   };
 
   const COLS_CARTOES = {
@@ -61,6 +68,7 @@
     bandeira: ["Bandeira"],
     valor: ["Valor", "Valor Transacao"],
     status: ["Status", "Situacao"],
+    hora: ["Hora", "Horario", "Hora Transacao", "Hora da Venda"],
   };
 
   const COLS_PIX = {
@@ -68,7 +76,33 @@
     status: ["Status", "Situacao"],
     pdv: ["PDV", "Pdv"],
     valor: ["Valor transacao", "Valor", "Valor da transacao"],
+    hora: ["Hora", "Horario", "Hora Transacao", "Hora da Venda"],
   };
+
+  /* campos que podem faltar sem aviso (bases antigas não têm hora) */
+  const OPCIONAIS = new Set(["hora", "situacao", "desde", "ate"]);
+
+  /* 'aaaa-mm' de uma célula Desde/Até ("2026-11", "2026-11-01", Date); vazio/inválido -> "" */
+  function paraMes(v) {
+    if (v instanceof Date) return isNaN(v) ? "" : `${v.getFullYear()}-${String(v.getMonth() + 1).padStart(2, "0")}`;
+    const m = String(v === null || v === undefined ? "" : v).match(/(\d{4})-(\d{2})/);
+    return m ? `${m[1]}-${m[2]}` : "";
+  }
+
+  /* Hora cheia (0-23) a partir de: número inteiro 0-23 (já vem assim do sincronizador),
+     "HH:MM[:SS]", Date ou fração do dia do Excel. Vazio/inválido -> null ("Sem horário"). */
+  function paraHora(v) {
+    if (v === null || v === undefined || v === "") return null;
+    if (v instanceof Date) return isNaN(v) ? null : v.getHours();
+    if (typeof v === "number") {
+      if (Number.isInteger(v)) return v >= 0 && v <= 23 ? v : null;
+      return v >= 0 && v < 1 ? Math.floor(v * 24) : null;
+    }
+    const m = String(v).trim().match(/^(\d{1,2})[:h](\d{2})(?:[:m](\d{2}))?/);
+    if (!m) return null;
+    const h = +m[1], mi = +m[2], s = +(m[3] || 0);
+    return h <= 23 && mi <= 59 && s <= 59 ? h : null;
+  }
 
   /* nome humano de cada campo, para os avisos não citarem chaves internas */
   const ROTULO_CAMPO = {
@@ -77,7 +111,8 @@
     municipio: "Município", bairro: "Bairro", regiao: "Região", status_igreja: "Status da igreja",
     qtd_membros: "Qtd. de membros", tipo_imovel: "Tipo de imóvel", pdv: "PDV",
     numero_serie: "Nº de série", modelo: "Modelo", data: "Data", tipo: "Tipo",
-    bandeira: "Bandeira", valor: "Valor", status: "Status",
+    bandeira: "Bandeira", valor: "Valor", status: "Status", hora: "Hora", situacao: "Situação",
+    desde: "Desde", ate: "Até",
   };
 
   /* ------------------------------------------------------------ apoio */
@@ -117,7 +152,7 @@
       resolvido[destino] = real;
       const rotulo = ROTULO_CAMPO[destino] || destino;
       if (real) usados.push(`${rotulo} ← "${real}"`);
-      else ausentes.push(rotulo);
+      else if (!OPCIONAIS.has(destino)) ausentes.push(rotulo);
     }
 
     log.info(`  ${aba}: ${usados.join(" · ")}`);
@@ -152,7 +187,7 @@
   /* ------------------------------------------------------------ API */
 
   const PlanilhaModel = {
-    /* `itens` = [{ nome, relPath, mtime, workbook }] entregues por PORTAL.carregar()
+    /* `itens` = [{ nome, relPath, mtime, abas, workbook }] entregues por PORTAL.carregar()
        (o workbook já vem montado; a planilha foi pré-agregada no sincronizador, ver
        sincronizador/reducers/maquinas.py: as abas Cartões/Pix podem trazer a coluna "Qtd") */
     async ler(itens, log) {
@@ -165,8 +200,11 @@
       const fatos = [];
       const igrejas = new Map();
       const maquinas = new Map();
+      const periodos = new Map(); /* PDV -> linhas com Desde/Até (PDV que mudou de máquina ou de igreja) */
       const avisos = [];
       const abasVistas = new Set();
+      const tiposVistos = new Set(); /* tipos de aba reconhecidos em QUALQUER arquivo */
+      let temHora = false; /* alguma aba de Cartões/Pix traz a coluna de hora */
       let descartadas = 0;
 
       const planilhas = itens.slice().sort((a, b) => a.nome.localeCompare(b.nome));
@@ -177,16 +215,22 @@
         log.info(`lendo ${arquivo.nome}`);
         await pausa();
 
-        const livro = arquivo.workbook;
-        if (!livro) {
+        /* As linhas vêm direto do Drive (arquivo.abas) e viram objetos com PORTAL.objetos, que dá o mesmo
+           resultado de XLSX.utils.sheet_to_json(..., {defval:null, raw:true}) sem montar a planilha.
+           Sem 'abas' (leitura antiga), usa o workbook como antes. */
+        const abas = arquivo.abas && window.PORTAL && PORTAL.objetos ? arquivo.abas : null;
+        const livro = abas ? null : arquivo.workbook;
+        if (!abas && !livro) {
           log.aviso(`${arquivo.nome}: arquivo sem conteúdo`);
           continue;
         }
 
         const reconhecidas = new Set();
 
-        for (const nomeAba of livro.SheetNames) {
-          const linhas = XLSX.utils.sheet_to_json(livro.Sheets[nomeAba], { defval: null, raw: true });
+        for (const nomeAba of abas ? Object.keys(abas) : livro.SheetNames) {
+          const linhas = abas
+            ? PORTAL.objetos(abas[nomeAba], arquivo.cellDates !== false)
+            : XLSX.utils.sheet_to_json(livro.Sheets[nomeAba], { defval: null, raw: true });
           if (!linhas.length) continue;
 
           const cabecalhos = Object.keys(linhas[0]);
@@ -222,12 +266,19 @@
             for (const linha of linhas) {
               const pdv = T.chave(linha[col.pdv]);
               if (!pdv) continue;
-              maquinas.set(pdv, {
+              const reg = {
                 pdv: pdv,
                 igreja_id: T.chave(linha[col.igreja_id]),
                 modelo: T.texto(linha[col.modelo], "Não informado").toUpperCase(),
                 numero_serie: T.texto(linha[col.numero_serie], "Não informado"),
-              });
+                situacao: col.situacao ? T.texto(linha[col.situacao], "Ativa") : "Ativa",
+                desde: col.desde ? paraMes(linha[col.desde]) : "",
+                ate: col.ate ? paraMes(linha[col.ate]) : "",
+              };
+              if (reg.desde || reg.ate) {
+                if (!periodos.has(pdv)) periodos.set(pdv, []);
+                periodos.get(pdv).push(reg);
+              } else maquinas.set(pdv, reg);
             }
           } else {
             const cartao = tipoAba === "cartoes";
@@ -241,6 +292,7 @@
 
             /* "Qtd" (opcional): nº de transações já somadas na linha pré-agregada; ausente = 1 */
             const colQtd = cabecalhos.find((c) => T.slug(c) === "qtd") || null;
+            if (col.hora) temHora = true;
 
             for (const linha of linhas) {
               const data = T.paraData(linha[col.data]);
@@ -259,6 +311,7 @@
                 bandeira: cartao ? T.capitalizar(T.texto(linha[col.bandeira], "Não informado")) : rotuloPix,
                 status: status,
                 aprovada: statusAprovados.has(T.slug(status)),
+                hora: col.hora ? paraHora(linha[col.hora]) : null,
                 valor: valor,
                 qtd: colQtd ? Math.max(1, Math.round(T.paraFloat(linha[colQtd]) || 1)) : 1,
               });
@@ -266,9 +319,32 @@
           }
         }
 
-        for (const esperada of ["cartoes", "pix"]) {
-          if (!reconhecidas.has(esperada)) log.aviso(`${arquivo.nome}: aba de ${esperada} não encontrada`);
+        reconhecidas.forEach((t) => tiposVistos.add(t));
+      }
+
+      /* PDV com períodos: cada período vira uma "máquina" própria. O período em aberto (atual) fica com o PDV
+         puro; os anteriores ganham o sufixo "(até mm/aaaa)". Cada transação vai para o período do seu mês. */
+      if (periodos.size) {
+        let religados = 0;
+        periodos.forEach((lista, pdv) => {
+          lista.sort((a, b) => (a.desde || "").localeCompare(b.desde || ""));
+          lista.forEach((r) => {
+            if (r.ate) r.pdv = `${pdv} (até ${r.ate.slice(5)}/${r.ate.slice(0, 4)})`;
+            maquinas.set(r.pdv, r);
+          });
+        });
+        for (const f of fatos) {
+          const lista = periodos.get(f.pdv);
+          if (!lista) continue;
+          const r = lista.find((x) => (!x.desde || f.anoMes >= x.desde) && (!x.ate || f.anoMes <= x.ate));
+          if (r && r.pdv !== f.pdv) { f.pdv = r.pdv; religados++; }
         }
+        log.info(`  ${periodos.size} PDV(s) com mudança de máquina ou de igreja: ${religados} linha(s) de transação ligada(s) ao período anterior`);
+      }
+
+      /* as fontes agora vêm em arquivos separados: só avisa se NENHUM arquivo trouxe a aba */
+      for (const esperada of ["cartoes", "pix"]) {
+        if (!tiposVistos.has(esperada)) log.aviso(`aba de ${esperada} não encontrada em nenhum arquivo`);
       }
 
       /* coluna localizada, mas vazia em todas as igrejas: o filtro sai com uma opção só */
@@ -296,7 +372,7 @@
         log.aviso("nenhum status foi reconhecido como aprovado — confira statusAprovados no js/config.js");
       }
 
-      return { fatos, igrejas, maquinas, avisos, planilhas: planilhas.length };
+      return { fatos, igrejas, maquinas, avisos, temHora, planilhas: planilhas.length };
     },
   };
 
@@ -341,6 +417,9 @@
 
   const CuboModel = {
     COLUNAS: ["pdv", "mes", "canal", "tipo", "bandeira", "status", "valor", "qtd"],
+    /* a hora (0-23; 24 = sem horário) entra como 9ª coluna, SEM renumerar as anteriores */
+    COLUNAS_COM_HORA: ["pdv", "mes", "canal", "tipo", "bandeira", "status", "valor", "qtd", "hora"],
+    HORA_SEM_HORARIO: 24,
 
     montar(base, rotuloFonte) {
       const { fatos, igrejas, maquinas } = base;
@@ -362,6 +441,7 @@
           municipio: igreja.municipio || semLocal,
           modelo: maquina.modelo,
           serie: maquina.numero_serie,
+          situacao: maquina.situacao || "Ativa",
           status_igreja: igreja.status_igreja || "Não informado",
           tipo_imovel: igreja.tipo_imovel || "Não informado",
           membros: igreja.qtd_membros || 0,
@@ -391,12 +471,15 @@
       const iBand = T.indexar(listaBandeira);
       const iStatus = T.indexar(listaStatus);
 
-      /* agrega em PDV × mês × canal × tipo × bandeira × status */
+      /* agrega em PDV × mês × canal × tipo × bandeira × status (× hora, se a base trouxer) */
+      const comHora = !!base.temHora;
+      const horaDe = (f) => (f.hora === null || f.hora === undefined ? CuboModel.HORA_SEM_HORARIO : f.hora);
       const grupos = new Map();
       for (const f of fatos) {
         const k =
           `${iPdv.get(f.pdv)}|${iMes.get(f.anoMes)}|${iCanal.get(f.canal)}|` +
-          `${iTipo.get(f.tipo)}|${iBand.get(f.bandeira)}|${iStatus.get(f.status)}`;
+          `${iTipo.get(f.tipo)}|${iBand.get(f.bandeira)}|${iStatus.get(f.status)}` +
+          (comHora ? `|${horaDe(f)}` : "");
         const atual = grupos.get(k);
         if (atual) {
           atual[0] += f.valor;
@@ -409,7 +492,9 @@
       const linhas = [];
       for (const [k, [valor, qtd]] of grupos) {
         const p = k.split("|");
-        linhas.push([+p[0], +p[1], +p[2], +p[3], +p[4], +p[5], Math.round(valor * 100) / 100, qtd]);
+        const linha = [+p[0], +p[1], +p[2], +p[3], +p[4], +p[5], Math.round(valor * 100) / 100, qtd];
+        if (comHora) linha.push(+p[6]);
+        linhas.push(linha);
       }
 
       const statusAprovados = new Set(regras.statusAprovados.map(T.slug));
@@ -424,6 +509,7 @@
           periodo_fim: listaMes.length ? FMT.rotuloMes(listaMes[listaMes.length - 1]) : "-",
           qtd_transacoes: fatos.reduce((s, f) => s + (f.qtd || 1), 0),
           linhas_cubo: linhas.length,
+          com_hora: comHora,
           min_transacoes_ativo: regras.minTransacoesAtivo || 1,
           rotulo_sem_localidade: semLocal,
           fonte: rotuloFonte,
@@ -445,7 +531,7 @@
           modelo: T.ordenarPt(new Set(dimensao.map((d) => d.modelo))),
         },
         dim_pdv: dimensao,
-        fatos: { colunas: CuboModel.COLUNAS, linhas },
+        fatos: { colunas: comHora ? CuboModel.COLUNAS_COM_HORA : CuboModel.COLUNAS, linhas },
         paleta: cfg.paleta,
       };
     },
@@ -498,6 +584,7 @@
         { chave: "regiao", titulo: "Região", opcoes: dicionarios.regiao },
         { chave: "estado", titulo: "Estado", opcoes: dicionarios.estado },
         { chave: "desc_igreja", titulo: "Descrição da igreja", opcoes: dicionarios.desc_igreja },
+        { chave: "canal", titulo: "Canal", opcoes: dicionarios.canal },
         { chave: "tipo", titulo: "Tipo de transação", opcoes: dicionarios.tipo },
         { chave: "bandeira", titulo: "Bandeira", opcoes: dicionarios.bandeira },
       ];
@@ -631,7 +718,7 @@
 (function (App) {
   "use strict";
 
-  const F_PDV = 0, F_MES = 1, F_TIPO = 3, F_BAND = 4, F_STATUS = 5, F_VALOR = 6, F_QTD = 7;
+  const F_PDV = 0, F_MES = 1, F_CANAL = 2, F_TIPO = 3, F_BAND = 4, F_STATUS = 5, F_VALOR = 6, F_QTD = 7, F_HORA = 8;
 
   function mascara(conjunto, tamanho) {
     const m = new Uint8Array(tamanho);
@@ -665,6 +752,10 @@
       this.statusOk = D.status_aprovado;
       this.semLocal = (cubo.meta && cubo.meta.rotulo_sem_localidade) || App.Config.regras.semLocalidade;
 
+      /* hora: só existe em cubos novos; cubos/bases antigos seguem sem a análise por período */
+      this.temHora = !!(cubo.fatos.colunas && cubo.fatos.colunas.indexOf("hora") >= 0);
+      this._montarPeriodos();
+
       /* cubos antigos podem não ter a dimensão de descrição */
       if (!D.desc_igreja || !D.desc_igreja.length) {
         D.desc_igreja = ["Não informado"];
@@ -692,6 +783,8 @@
       this.pdvDesc = new Int16Array(n);
       this.pdvMunicipio = new Int32Array(n);
       this.pdvIgreja = new Array(n);
+      /* 1 = PDV fora do parque (substituída, baixada, PDV anterior): soma faturamento, não conta como máquina */
+      this.pdvFora = new Uint8Array(n);
 
       /* município não é dimensão do cubo: chave COMPOSTA estado + município,
          para homônimos ("Bom Jesus") e "Sem localidade" não se misturarem */
@@ -704,6 +797,7 @@
         this.pdvEstado[i] = indiceDe(iEstado, D.estado, d.estado);
         this.pdvDesc[i] = indiceDe(iDesc, D.desc_igreja, d.desc_igreja);
         this.pdvIgreja[i] = d.igreja_id;
+        this.pdvFora[i] = d.situacao && App.utils.texto.slug(d.situacao) !== "ativa" ? 1 : 0;
 
         const nome = d.municipio || this.semLocal;
         const chave = this.pdvEstado[i] + "|" + nome;
@@ -719,6 +813,80 @@
       this.idxSemLocalidade = D.estado.indexOf(this.semLocal);
     }
 
+    /* ---------------------------------------------------- períodos do dia */
+
+    /* regra em App.Config.regras.periodos (hora cheia de início de cada período).
+       horaPeriodo[h] = índice do período da hora h (0-23); [24] = "Sem horário". */
+    _montarPeriodos() {
+      const regras = App.Config.regras;
+      const lista = regras.periodos.slice().sort((a, b) => a.inicio - b.inicio);
+      this.periodos = lista.map((p) => p.nome).concat(regras.semHorario);
+      this.idxSemHorario = lista.length;
+      this.horaPeriodo = new Uint8Array(25);
+      for (let h = 0; h < 24; h++) {
+        let idx = lista.length - 1; /* antes do 1º início: o último período atravessa a meia-noite */
+        lista.forEach((p, i) => {
+          if (p.inicio <= h) idx = i;
+        });
+        this.horaPeriodo[h] = idx;
+      }
+      this.horaPeriodo[24] = this.idxSemHorario;
+    }
+
+    /* tudo o que a página de Período precisa, a partir do resultado de agregar() */
+    consultaPeriodo(r) {
+      if (!this.temHora || !r.periodo) return { temHora: false };
+      const D = this.dic, P = this.periodos, nP = P.length, nMes = D.ano_mes.length;
+      const totalReceita = r.receita, totalQtd = r.qtd;
+      const linhas = P.map((nome, p) => ({
+        idx: p,
+        nome,
+        semHorario: p === this.idxSemHorario,
+        receita: r.periodo.receita[p],
+        movimentacao: r.periodo.mov[p],
+        qtd: r.periodo.qtd[p],
+        qtdAprovada: r.periodo.qtdAprov[p],
+        ticket: r.periodo.qtdAprov[p] ? r.periodo.receita[p] / r.periodo.qtdAprov[p] : 0,
+        pctReceita: totalReceita ? (r.periodo.receita[p] / totalReceita) * 100 : 0,
+        pctQtd: totalQtd ? (r.periodo.qtd[p] / totalQtd) * 100 : 0,
+      }));
+      /* "Sem horário" só aparece se existir; nunca é líder */
+      const visiveis = linhas.filter((l) => !l.semHorario || l.qtd > 0);
+      const reais = linhas.filter((l) => !l.semHorario && l.qtd > 0);
+      const liderReceita = reais.slice().sort((a, b) => b.receita - a.receita)[0] || null;
+      const liderQtd = reais.slice().sort((a, b) => b.qtd - a.qtd)[0] || null;
+
+      /* máquinas com mais receita, com a divisão por período */
+      const top = r.pdvsFiltrados
+        .map((p) => {
+          const por = [];
+          let total = 0;
+          for (let q = 0; q < nP; q++) {
+            const v = r.receitaPdvPeriodo[p * nP + q];
+            por.push(v);
+            total += v;
+          }
+          const d = this.cubo.dim_pdv[p];
+          return { pdv: d.pdv, igreja: d.igreja, estado: d.estado, por, total };
+        })
+        .filter((x) => x.total > 0)
+        .sort((a, b) => b.total - a.total)
+        .slice(0, 10);
+
+      return {
+        temHora: true,
+        linhas: visiveis,
+        liderReceita,
+        liderQtd,
+        totalReceita,
+        totalQtd,
+        top,
+        nP,
+        nMes,
+        semHorarioQtd: r.periodo.qtd[this.idxSemHorario],
+      };
+    }
+
     /* ---------------------------------------------------- agregação */
 
     agregar(filtro) {
@@ -729,6 +897,7 @@
       const mDesc = mascara(s.desc_igreja, D.desc_igreja.length);
       const mTipo = mascara(s.tipo, D.tipo.length);
       const mBand = mascara(s.bandeira, D.bandeira.length);
+      const mCanal = mascara(s.canal, D.canal.length);
 
       /* parque instalado que sobrevive aos filtros de cadastro */
       const pdvOk = new Uint8Array(this.nPdv);
@@ -739,6 +908,8 @@
           pdvsFiltrados.push(p);
         }
       }
+      /* parque = só as máquinas em uso; pdvsFiltrados segue com todos os PDVs (ranking, CSV, faturamento) */
+      const pdvsParque = pdvsFiltrados.filter((p) => !this.pdvFora[p]);
 
       const nMes = D.ano_mes.length, nTipo = D.tipo.length, nBand = D.bandeira.length;
       const nReg = D.regiao.length, nDesc = D.desc_igreja.length, nEst = D.estado.length;
@@ -759,8 +930,24 @@
         receitaMun: F64(nMun), qtdMun: F64(nMun), qtdAprovMun: F64(nMun), maquinasMun: F64(nMun),
         igrejasEstado: sets(nEst), igrejasMun: sets(nMun), pdvMesAtivo: sets(nMes),
         qtdAprovPorPdv: F64(this.nPdv),
-        pdvsFiltrados, pdvOk, mTipo, mBand,
+        pdvsFiltrados, pdvsParque, pdvOk, mTipo, mBand, mCanal,
       };
+
+      /* análise por período do dia (só em bases com hora) */
+      const temHora = this.temHora;
+      const nP = this.periodos.length, nCanal = D.canal.length;
+      const horaPeriodo = this.horaPeriodo;
+      if (temHora) {
+        r.periodo = { receita: F64(nP), mov: F64(nP), qtd: F64(nP), qtdAprov: F64(nP) };
+        r.receitaHora = F64(25);
+        r.qtdHora = F64(25);
+        r.receitaPeriodoMes = F64(nP * nMes);
+        r.qtdPeriodoMes = F64(nP * nMes);
+        r.receitaPeriodoCanal = F64(nP * nCanal);
+        r.qtdPeriodoCanal = F64(nP * nCanal);
+        r.receitaPeriodoRegiao = F64(nP * nReg);
+        r.receitaPdvPeriodo = F64(this.nPdv * nP);
+      }
 
       const L = this.linhas;
       for (let k = 0; k < L.length; k++) {
@@ -769,7 +956,7 @@
         if (mes < filtro.mesDe || mes > filtro.mesAte) continue;
         const p = f[F_PDV];
         if (!pdvOk[p]) continue;
-        if (!mTipo[f[F_TIPO]] || !mBand[f[F_BAND]]) continue;
+        if (!mTipo[f[F_TIPO]] || !mBand[f[F_BAND]] || !mCanal[f[F_CANAL]]) continue;
 
         const valor = f[F_VALOR], qtd = f[F_QTD], tipo = f[F_TIPO];
         const reg = this.pdvRegiao[p], desc = this.pdvDesc[p];
@@ -785,7 +972,27 @@
         r.qtdEstado[est] += qtd;
         r.qtdMun[mun] += qtd;
 
+        let pe = 0, h = 0, canal = f[F_CANAL];
+        if (temHora) {
+          h = f[F_HORA];
+          pe = horaPeriodo[h];
+          r.periodo.mov[pe] += valor;
+          r.periodo.qtd[pe] += qtd;
+          r.qtdHora[h] += qtd;
+          r.qtdPeriodoMes[pe * nMes + mes] += qtd;
+          r.qtdPeriodoCanal[pe * nCanal + canal] += qtd;
+        }
+
         if (this.statusOk[f[F_STATUS]]) {
+          if (temHora) {
+            r.periodo.receita[pe] += valor;
+            r.periodo.qtdAprov[pe] += qtd;
+            r.receitaHora[h] += valor;
+            r.receitaPeriodoMes[pe * nMes + mes] += valor;
+            r.receitaPeriodoCanal[pe * nCanal + canal] += valor;
+            r.receitaPeriodoRegiao[pe * nReg + reg] += valor;
+            r.receitaPdvPeriodo[p * nP + pe] += valor;
+          }
           r.receita += valor;
           r.qtdAprovada += qtd;
           r.receitaTipo[tipo] += valor;
@@ -805,11 +1012,11 @@
       }
 
       const minAtivo = this.cubo.meta.min_transacoes_ativo || App.Config.regras.minTransacoesAtivo || 1;
-      r.pdvsAtivos = pdvsFiltrados.filter((p) => r.qtdAprovPorPdv[p] >= minAtivo).length;
-      r.pdvsInativos = pdvsFiltrados.length - r.pdvsAtivos;
-      r.qtdIgrejas = new Set(pdvsFiltrados.map((p) => this.pdvIgreja[p])).size;
+      r.pdvsAtivos = pdvsParque.filter((p) => r.qtdAprovPorPdv[p] >= minAtivo).length;
+      r.pdvsInativos = pdvsParque.length - r.pdvsAtivos;
+      r.qtdIgrejas = new Set(pdvsParque.map((p) => this.pdvIgreja[p])).size;
 
-      pdvsFiltrados.forEach((p) => {
+      pdvsParque.forEach((p) => {
         r.maquinasRegiao[this.pdvRegiao[p]] += 1;
         r.maquinasDesc[this.pdvDesc[p]] += 1;
         r.maquinasEstado[this.pdvEstado[p]] += 1;
@@ -922,7 +1129,7 @@
       const lista = (this.cubo.meta.avisos || []).map((a) => ({ tipo: "coluna", ...a }));
       const e = this.idxSemLocalidade;
       if (e >= 0 && (r.maquinasEstado[e] || r.qtdEstado[e])) {
-        const totalPdvs = r.pdvsFiltrados.length;
+        const totalPdvs = r.pdvsParque.length;
         lista.push({
           tipo: "semLocalidade",
           pdvs: r.maquinasEstado[e],
@@ -943,7 +1150,7 @@
         const f = L[k];
         if (f[F_MES] < r.mesDe || f[F_MES] > r.mesAte) continue;
         const p = f[F_PDV];
-        if (!r.pdvOk[p] || !r.mTipo[f[F_TIPO]] || !r.mBand[f[F_BAND]]) continue;
+        if (!r.pdvOk[p] || !r.mTipo[f[F_TIPO]] || !r.mBand[f[F_BAND]] || !r.mCanal[f[F_CANAL]]) continue;
         if (!porPdv.has(p)) porPdv.set(p, { receita: 0, mov: 0, qtd: 0 });
         const acc = porPdv.get(p);
         acc.mov += f[F_VALOR];

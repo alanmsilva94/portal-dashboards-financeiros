@@ -1,5 +1,5 @@
 /**
- * Portal de Dashboards Financeiros v9 - Web App (Google Apps Script)
+ * Portal Financeiro - Web App (Google Apps Script)
  *
  * Rotas (?p=):
  *   login    -> tela de entrada (padrão quando não há ?p=)
@@ -86,21 +86,27 @@ function pastaDados_(chave) {
   return it.next();
 }
 
-function lerJson_(pasta, nomeArquivo) {
-  // Se o mesmo nome foi enviado mais de uma vez ao Drive, usa a cópia mais recente.
+/** Se o mesmo nome foi enviado mais de uma vez ao Drive, usa a cópia mais recente (ou null). */
+function maisRecente_(pasta, nomeArquivo) {
   const it = pasta.getFilesByName(nomeArquivo);
   let melhor = null;
   while (it.hasNext()) {
     const f = it.next();
+    if (f.isTrashed()) continue;
     if (!melhor || f.getLastUpdated().getTime() > melhor.getLastUpdated().getTime()) melhor = f;
   }
+  return melhor;
+}
+
+function lerJson_(pasta, nomeArquivo) {
+  const melhor = maisRecente_(pasta, nomeArquivo);
   if (!melhor) throw new Error('Arquivo de dados não encontrado: ' + nomeArquivo);
   return JSON.parse(melhor.getBlob().getDataAsString('UTF-8'));
 }
 
 /* ------------------------------------------------------------------ *
  *  Conferências compartilhadas (Google Sheets)
- *  Uma planilha 'Conferencias_Dashboards_Portal' é criada no Drive do dono
+ *  Uma planilha 'Conferencias_Dashboards_PORTAL' é criada no Drive do dono
  *  na primeira gravação (ID guardado em CONFERENCIAS_SHEET_ID). Uma aba
  *  por dashboard: conf_<chave>. Colunas: k | v
  *    k = identificador da marca (definido pelo dashboard)
@@ -117,7 +123,7 @@ function abaConferencias_(chave) {
   if (id) {
     ss = SpreadsheetApp.openById(id);
   } else {
-    ss = SpreadsheetApp.create('Conferencias_Dashboards_Portal');
+    ss = SpreadsheetApp.create('Conferencias_Dashboards_PORTAL');
     props.setProperty('CONFERENCIAS_SHEET_ID', ss.getId());
   }
   const nome = 'conf_' + chave;
@@ -168,9 +174,30 @@ function api_conf_salvar(chave, itens) {
   }
 }
 
+/** Manifesto do dashboard = manifest.json (sincronizador Python) + manifest_erp.json (gravado pelo ERP, opcional).
+ *  O do ERP traz {geradoEm, arquivos, substitui:[nomes]}: os arquivos listados em 'substitui' saem da lista do Python
+ *  (maquinas.json e igrejas.json, que agora vêm do ERP como maquinas_erp.json e igrejas_erp.json).
+ *  Com os dois, geradoEm = hora da última gravação no Drive de qualquer um dos dois manifestos: muda sempre que
+ *  o Python sobe arquivos ou o ERP publica (é a chave do cache do servidor e do navegador). */
+function lerManifesto_(pasta) {
+  const m = lerJson_(pasta, 'manifest.json');
+  const fe = maisRecente_(pasta, 'manifest_erp.json');
+  if (!fe) return m;
+  const e = JSON.parse(fe.getBlob().getDataAsString('UTF-8'));
+  if (!Array.isArray(e.arquivos) || !e.arquivos.length) return m;
+  const fora = {};
+  (e.substitui || []).concat(e.arquivos.map(function (a) { return a.arquivo; })).forEach(function (n) { fora[n] = true; });
+  const fm = maisRecente_(pasta, 'manifest.json');
+  const ult = Math.max(fm.getLastUpdated().getTime(), fe.getLastUpdated().getTime());
+  return {
+    geradoEm: Utilities.formatDate(new Date(ult), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss"),
+    arquivos: m.arquivos.filter(function (a) { return !fora[a.arquivo]; }).concat(e.arquivos)
+  };
+}
+
 /** Lista os arquivos-base do dashboard: [{arquivo, relPath, mtime, linhas}] */
 function api_listar(chave) {
-  const m = lerJson_(pastaDados_(chave), 'manifest.json');
+  const m = lerManifesto_(pastaDados_(chave));
   return { geradoEm: m.geradoEm, arquivos: m.arquivos };
 }
 
@@ -228,7 +255,7 @@ function cacheGravar_(prefixo, obj) {
  *    igual = false -> 'dados' = { nomeDoArquivo: { nomeDaAba: [[linha], ...] } } */
 function api_ler_tudo(chave, geradoEmCliente) {
   const pasta = pastaDados_(chave);               // confere o acesso do usuário
-  const m = lerJson_(pasta, 'manifest.json');
+  const m = lerManifesto_(pasta);
   const resp = { geradoEm: m.geradoEm, arquivos: m.arquivos, igual: false, dados: null };
   if (geradoEmCliente && String(geradoEmCliente) === String(m.geradoEm)) {
     resp.igual = true;
@@ -237,22 +264,89 @@ function api_ler_tudo(chave, geradoEmCliente) {
   const prefixo = 'portal2:' + chave + ':' + m.geradoEm;
   let dados = cacheLer_(prefixo);
   if (!dados) {
-    dados = {};
-    m.arquivos.forEach(function (a) {
-      (a.partes || [a.arquivo]).forEach(function (nome) {
-        if (!dados[nome]) dados[nome] = lerJson_(pasta, nome).abas;
-      });
-    });
+    dados = lerDadosManifesto_(pasta, m);
     cacheGravar_(prefixo, dados);
   }
   resp.dados = dados;
   return resp;
 }
 
+/** Lê do Drive todos os arquivos listados no manifesto: { nomeDoArquivo: { nomeDaAba: [[linha], ...] } } */
+function lerDadosManifesto_(pasta, m) {
+  const dados = {};
+  m.arquivos.forEach(function (a) {
+    (a.partes || [a.arquivo]).forEach(function (nome) {
+      if (!dados[nome]) dados[nome] = lerJson_(pasta, nome).abas;
+    });
+  });
+  return dados;
+}
+
+/* ------------------------------------------------------------------ *
+ *  Cache sempre pronto (rotina automática)
+ *  aquecerCache(): para cada dashboard, deixa os dados da versão atual no cache do servidor
+ *  e renova o prazo (6 h). Assim nenhum usuário espera a leitura completa do Drive, que leva
+ *  de 14 a 21 s quando o cache expira ou quando o sincronizador/ERP publica dados novos.
+ *  Gatilho: editor › Acionadores › aquecerCache › baseado em tempo › contador de horas › a cada hora.
+ *  Resultado da última execução: propriedade do script ULTIMO_AQUECIMENTO.
+ * ------------------------------------------------------------------ */
+const AQUECER_LIMITE_MS_ = 4 * 60 * 1000;  // para de iniciar novos dashboards após 4 min (limite do Google: 6 min)
+
+/** Repete chamadas a serviços do Google que falham por instabilidade passageira ("server error"). */
+function comRetry_(fn, tentativas) {
+  tentativas = tentativas || 3;
+  for (let i = 0; i < tentativas; i++) {
+    try { return fn(); }
+    catch (e) {
+      if (i === tentativas - 1) throw e;
+      Utilities.sleep(2000 * Math.pow(2, i));  // 2 s, 4 s
+    }
+  }
+}
+
+function aquecerCache() {
+  const inicio = Date.now();
+  const props = PropertiesService.getScriptProperties();
+  const raizId = props.getProperty('PASTA_DADOS_ID');
+  if (!raizId) throw new Error('Configure a propriedade PASTA_DADOS_ID.');
+  const r = { em: Utilities.formatDate(new Date(), Session.getScriptTimeZone(), "yyyy-MM-dd'T'HH:mm:ss"), dashboards: {} };
+  try {
+    const raiz = comRetry_(function () { return DriveApp.getFolderById(raizId); });
+    Object.keys(DASHBOARDS).forEach(function (chave) {
+      if (Date.now() - inicio > AQUECER_LIMITE_MS_) { r.dashboards[chave] = 'pulado: tempo esgotado (fica para a próxima hora)'; return; }
+      const t0 = Date.now();
+      try {
+        const it = comRetry_(function () { return raiz.getFoldersByName(DASHBOARDS[chave].pasta); });
+        if (!it.hasNext()) { r.dashboards[chave] = 'pasta não encontrada'; return; }
+        const pasta = it.next();
+        const m = comRetry_(function () { return lerManifesto_(pasta); });
+        const prefixo = 'portal2:' + chave + ':' + m.geradoEm;
+        let dados = cacheLer_(prefixo), acao = 'renovado';
+        if (!dados) { dados = comRetry_(function () { return lerDadosManifesto_(pasta, m); }, 2); acao = 'lido do Drive'; }
+        cacheGravar_(prefixo, dados);
+        const ok = !!cacheLer_(prefixo);
+        r.dashboards[chave] = (ok ? acao : 'NÃO coube no cache') + ' · versão ' + m.geradoEm + ' · ' +
+          Math.round(JSON.stringify(dados).length / 1024) + ' KB · ' + ((Date.now() - t0) / 1000).toFixed(1) + ' s';
+      } catch (e) {
+        r.dashboards[chave] = 'erro: ' + (e && e.message || e);
+      }
+    });
+  } catch (e) {
+    // Falha do Google ao abrir a pasta raiz: registra e deixa para a próxima execução (sem derrubar o acionador).
+    r.erro = String(e && e.message || e);
+    console.error('aquecerCache: ' + r.erro);
+  }
+  r.duracao = ((Date.now() - inicio) / 1000).toFixed(1) + ' s';
+  try { comRetry_(function () { props.setProperty('ULTIMO_AQUECIMENTO', JSON.stringify(r)); }); }
+  catch (e) { console.error('Não gravou ULTIMO_AQUECIMENTO: ' + (e && e.message || e)); }
+  console.log(JSON.stringify(r));
+  return r;
+}
+
 /** Devolve {abas: {nomeDaAba: [[linha], ...]}} de um arquivo listado no manifesto. */
 function api_ler(chave, arquivo) {
   const pasta = pastaDados_(chave);
-  const m = lerJson_(pasta, 'manifest.json');
+  const m = lerManifesto_(pasta);
   const ok = m.arquivos.some(function (a) {
     return a.arquivo === arquivo || (a.partes && a.partes.indexOf(arquivo) >= 0);
   });
