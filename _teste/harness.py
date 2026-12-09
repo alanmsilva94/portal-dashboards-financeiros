@@ -61,7 +61,7 @@ STUB = """<script>
 window.google = { script: { run: (function () {
   function criar(ok, err) {
     var o = { withSuccessHandler: function (f) { return criar(f, err); }, withFailureHandler: function (f) { return criar(ok, f); } };
-    ['api_listar', 'api_ler', 'api_ler_tudo', 'api_conf_ler', 'api_conf_salvar'].forEach(function (fn) {
+    ['api_listar', 'api_ler', 'api_ler_tudo', 'api_conf_ler', 'api_conf_salvar', 'api_cartoes_info'].forEach(function (fn) {
       o[fn] = function () {
         var a = Array.prototype.slice.call(arguments);
         fetch('/__api/' + fn + '?args=' + encodeURIComponent(JSON.stringify(a)))
@@ -119,6 +119,8 @@ def main():
                                     if nome not in dados:
                                         dados[nome] = json.loads((pasta / nome).read_text(encoding="utf-8"))["abas"]
                         res = {"geradoEm": m["geradoEm"], "arquivos": m["arquivos"], "igual": igual, "dados": dados}
+                    elif fn == "api_cartoes_info":
+                        res = {"podeEditar": False, "email": "teste@empresa.exemplo.com", "migrou": False}
                     elif fn == "api_conf_ler":
                         res = list(CONF.values())
                     elif fn == "api_conf_salvar":
